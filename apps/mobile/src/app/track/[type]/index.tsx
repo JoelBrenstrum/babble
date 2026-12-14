@@ -1,6 +1,7 @@
-import { useNow, useUnits } from '@babble/api/react';
+import { useBedtimePlan, useNow, useUnits } from '@babble/api/react';
 import { babySettingsQuery, eventListQuery, eventsBetweenQuery, familyAuthors } from '@babble/api';
 import {
+  bedtimePlanView,
   hasStrip,
   isEventType,
   listDayGroups,
@@ -26,6 +27,7 @@ import { Segmented } from '@/components/segmented';
 import { TrackerIcon } from '@/components/tracker-icon';
 import { EventRow } from '@/features/events/event-row';
 import { MergeSessionsRow } from '@/features/events/merge-sessions';
+import { BedtimePlanSummary } from '@/features/bedtime-plan';
 import { SummaryStrip } from '@/features/timeline/totals';
 import { useBabble } from '@/lib/babble';
 import { useTokenColor } from '@/lib/theme';
@@ -49,9 +51,11 @@ function TrackerListContent({
 }: {
   eventType: TrackerKey;
 } & Pick<ReadyState, 'baby' | 'family'>) {
-  const { client } = useBabble();
+  const { client, config } = useBabble();
   const logging = useCanLog();
   const now = useNow(30_000);
+  const plan = useBedtimePlan(client, config.billingEnabled, baby, family, now, eventType === 'sleep');
+  const planView = bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name });
   const units = useUnits(client, baby.id);
   const isFeed = eventType === 'breast_feed' || eventType === 'bottle';
   const [filter, setFilter] = useState<Filter>(
@@ -130,6 +134,7 @@ function TrackerListContent({
             <SummaryStrip items={strip} />
           </Pressable>
         )}
+        {planView && <BedtimePlanSummary view={planView} plus={config.billingEnabled} />}
         {events.isPending && <ActivityIndicator size="large" color={spinnerColor} className="py-16" />}
         {events.data?.length === 0 && (
           <EmptyState

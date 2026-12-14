@@ -50,6 +50,7 @@ export type Database = {
       baby_settings: {
         Row: {
           baby_id: string;
+          bedtime_plan_enabled: boolean;
           feed_reminder_at_night: boolean;
           feed_reminder_enabled: boolean;
           feed_reminder_interval_min: number | null;
@@ -60,6 +61,7 @@ export type Database = {
         };
         Insert: {
           baby_id: string;
+          bedtime_plan_enabled?: boolean;
           feed_reminder_at_night?: boolean;
           feed_reminder_enabled?: boolean;
           feed_reminder_interval_min?: number | null;
@@ -70,6 +72,7 @@ export type Database = {
         };
         Update: {
           baby_id?: string;
+          bedtime_plan_enabled?: boolean;
           feed_reminder_at_night?: boolean;
           feed_reminder_enabled?: boolean;
           feed_reminder_interval_min?: number | null;

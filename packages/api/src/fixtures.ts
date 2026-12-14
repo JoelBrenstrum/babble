@@ -1,4 +1,5 @@
 import {
+  bedtimePlanView,
   bucketByDay,
   dayKeyFor,
   dayLayout,
@@ -7,9 +8,11 @@ import {
   localInstant,
   shiftDay,
   statsReport,
+  stepsBackFromBedtime,
   summariseDay,
   summariseWeek,
   type BabyEvent,
+  type BedtimePlanView,
   type DayLayout,
   type EventOfType,
   type StatsReport,
@@ -342,4 +345,43 @@ export function sampleStatsReport(now: Date): StatsReport {
     mergeGapMs: DEFAULT_FAMILY_SETTINGS.downtime_merge_threshold_sec * 1000,
     units: DEFAULT_FAMILY_SETTINGS.units,
   });
+}
+
+const PLAN_MINUTE_MS = 60_000;
+const planInstant = (time: string) => `2026-12-14T${time}:00.000Z`;
+
+interface PlanSample {
+  now: string;
+  napStartedAt?: string;
+  wakeWindowMinutes?: number;
+  learned?: boolean;
+}
+
+const BEDTIME_PLAN_SAMPLES = {
+  onTrack: { now: '15:00' },
+  napOverdue: { now: '15:35' },
+  napRunning: { now: '15:47', napStartedAt: '15:18' },
+  lastWakeWindow: { now: '18:50' },
+  morning: { now: '08:05' },
+  typical: { now: '14:50', wakeWindowMinutes: 105, learned: false },
+} satisfies Record<string, PlanSample>;
+
+export type BedtimePlanSample = keyof typeof BEDTIME_PLAN_SAMPLES;
+
+export function sampleBedtimePlanView(sample: BedtimePlanSample): BedtimePlanView {
+  const { now, napStartedAt, wakeWindowMinutes = 95, learned = true }: PlanSample = BEDTIME_PLAN_SAMPLES[sample];
+  const usual = { wakeWindowMs: wakeWindowMinutes * PLAN_MINUTE_MS, napMs: 45 * PLAN_MINUTE_MS };
+  const bedtime = planInstant('20:00');
+  const nowMs = Date.parse(planInstant(now));
+  const steps = stepsBackFromBedtime({
+    bedtimeMs: Date.parse(bedtime),
+    nowMs,
+    asleep: napStartedAt !== undefined,
+    ...usual,
+  });
+  return bedtimePlanView(
+    { ...usual, learned, bedtime, napStartedAt: napStartedAt ? planInstant(napStartedAt) : null, steps },
+    new Date(nowMs),
+    { timeZone: 'UTC', name: sampleBaby.name },
+  )!;
 }

@@ -95,11 +95,11 @@ test('growth is compared with the WHO charts once the sex is set', async ({ page
   await expect(page.getByText('Saved.')).toBeVisible();
 
   await page.goto('/stats');
-  await expect(growth.getByText(/^\d+(st|nd|rd|th) percentile$/)).toBeVisible();
+  await expect(growth.getByText(/^(\d+(st|nd|rd|th)|below 1st) percentile$/)).toBeVisible();
   await expect(growth.getByText("Set Olivia's sex in")).toHaveCount(0);
-  const point = growth.getByRole('img', { name: /4\.10 kg · \d+(st|nd|rd|th) percentile$/ });
+  const point = growth.getByRole('img', { name: /4\.10 kg · (\d+(st|nd|rd|th)|below 1st) percentile$/ });
   await point.hover();
-  await expect(growth.getByText(/4\.10 kg · \d+(st|nd|rd|th) percentile$/)).toBeVisible();
+  await expect(growth.getByText(/4\.10 kg · (\d+(st|nd|rd|th)|below 1st) percentile$/)).toBeVisible();
   await growth.screenshot({ path: testInfo.outputPath('growth-tip.png') });
 
   await page.goto('/');

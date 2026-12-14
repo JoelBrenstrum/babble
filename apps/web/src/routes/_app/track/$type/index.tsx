@@ -11,9 +11,10 @@ import { SectionSpinner } from '#/components/ui/spinner';
 import { TrackerIcon } from '#/components/ui/tracker-icon';
 import { EventRow } from '#/features/events/event-row';
 import { MergeSessionsRow } from '#/features/events/merge-sessions';
+import { BedtimePlanSummary } from '#/features/bedtime-plan';
 import { SummaryStrip } from '#/features/timeline/totals';
-import { isEventType, listTypesFor, trackerFor } from '@babble/domain';
-import { useNow, useUnits } from '@babble/api/react';
+import { bedtimePlanView, isEventType, listTypesFor, trackerFor } from '@babble/domain';
+import { useBedtimePlan, useNow, useUnits } from '@babble/api/react';
 
 type Filter = 'all' | 'breast' | 'bottle';
 
@@ -50,6 +51,8 @@ function TrackerList() {
   });
   const settings = useQuery(babySettingsQuery(babble.client, baby.id)).data;
   const merges = canLog ? mergeableSessions(events.data ?? []) : null;
+  const plan = useBedtimePlan(babble.client, babble.config.billingEnabled, baby, family, now, eventType === 'sleep');
+  const planView = bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name });
   const stripRange = stripWindow(now, baby.timezone, baby.day_start_minutes);
   const showStrip = hasStrip(kind);
   const recent = useQuery({
@@ -106,6 +109,8 @@ function TrackerList() {
           <Link to="/stats" aria-label="Open stats" className="absolute inset-0 rounded-card" />
         </div>
       )}
+
+      {planView && <BedtimePlanSummary view={planView} plus={babble.config.billingEnabled} />}
 
       {events.isPending && <SectionSpinner />}
       {events.data?.length === 0 && (

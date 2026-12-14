@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { sampleMonthEvents, sampleMonthView, sampleStatsReport } from './fixtures';
+import { sampleBedtimePlanView, sampleMonthEvents, sampleMonthView, sampleStatsReport } from './fixtures';
 
 const now = new Date('2026-10-13T02:00:00Z');
 
@@ -43,5 +43,26 @@ describe('sample month', () => {
 
   it('builds stats cards for the locked all-time view', () => {
     expect(sampleStatsReport(now).cards.map((card) => card.key)).toEqual(['sleep', 'feeds', 'breast-time', 'nappies']);
+  });
+});
+
+describe('sample bedtime plans', () => {
+  const summary = (sample: Parameters<typeof sampleBedtimePlanView>[0]) => {
+    const { title, sub } = sampleBedtimePlanView(sample).summary;
+    return `${title} / ${sub}`;
+  };
+
+  it('covers each state of the plan', () => {
+    expect(summary('onTrack')).toBe('Nap by 3:20 pm / up 4:05 · nap 5:40 · up 6:25 · bed 8:00');
+    expect(summary('napOverdue')).toBe('Nap overdue · aim was 3:20 pm / A 30m nap still has Olivia up by 4:05 pm');
+    expect(summary('napRunning')).toBe('Up by 4:05 pm / nap 5:40 · up 6:25 · bed 8:00');
+    expect(summary('lastWakeWindow')).toBe('Bed by 8:00 pm / Last stretch · 1h 10m to go');
+    expect(summary('morning')).toBe('Nap by 8:20 am / 9 more steps, then bed 8:00 pm');
+    expect(summary('typical')).toBe('Nap by 3:00 pm / Typical for this age · bed 8:00 pm');
+  });
+
+  it('has eleven steps in the morning and a running nap row while napping', () => {
+    expect(sampleBedtimePlanView('morning').rows).toHaveLength(11);
+    expect(sampleBedtimePlanView('napRunning').rows[0]).toMatchObject({ status: 'running', time: '29m' });
   });
 });
