@@ -16,6 +16,7 @@ const mockSettings: BabySettings = {
   feed_reminder_enabled: false,
   feed_reminder_interval_min: null,
   feed_reminder_at_night: true,
+  bedtime_plan_enabled: true,
   nappy_prompt: 'feed_start',
   updated_at: '2026-10-01T00:00:00Z',
 };
@@ -62,5 +63,22 @@ describe('BabyTrackingSettings', () => {
     expect(await screen.findByText('Reminders and night')).toBeTruthy();
     expect(screen.queryByText('Units')).toBeNull();
     expect(screen.queryByText('Ignore gaps shorter than')).toBeNull();
+    expect(screen.queryByText('Bedtime plan')).toBeNull();
+  });
+
+  it('can hide the bedtime plan', async () => {
+    mockUpdateBabySettings.mockResolvedValue({ ...mockSettings, bedtime_plan_enabled: false });
+    await render(
+      wrap(<BabyTrackingSettings client={fixtureClient} babyId={sampleBaby.id} disabled={false} bedtimePlan />),
+    );
+    expect(await screen.findByText('Bedtime plan')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Show', checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Hide' }));
+    await waitFor(() =>
+      expect(mockUpdateBabySettings).toHaveBeenCalledWith(fixtureClient, sampleBaby.id, {
+        bedtime_plan_enabled: false,
+      }),
+    );
+    expect(await screen.findByRole('radio', { name: 'Hide', checked: true })).toBeTruthy();
   });
 });

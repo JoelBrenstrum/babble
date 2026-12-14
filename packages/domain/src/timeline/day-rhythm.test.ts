@@ -54,8 +54,11 @@ describe('dayRhythm', () => {
     expect(rhythm.nightFeedGapMs).toBe(5 * HOUR);
   });
 
-  it('measures the wake windows that began on the day', () => {
-    expect(rhythm.wakeWindows).toEqual({ typicalMs: 2.5 * HOUR, longestMs: 5.25 * HOUR, shortestMs: 2.5 * HOUR });
+  it('lists the wake windows that ended on the day in order, with their average', () => {
+    expect(rhythm.wakeWindows).toEqual({
+      averageMs: (2.5 + 2.5 + 5.25) * (HOUR / 3),
+      lengthsMs: [2.5 * HOUR, 2.5 * HOUR, 5.25 * HOUR],
+    });
   });
 
   it('summarises last night for today', () => {
@@ -76,7 +79,7 @@ describe('dayRhythm', () => {
       sleep('nap', '2026-10-14T08:30', '2026-10-14T09:30'),
     ];
     const result = dayRhythm({ events: early, dayKey: '2026-10-14', now, settings, baby: lateStart });
-    expect(result.wakeWindows).toEqual({ typicalMs: 2 * HOUR, longestMs: 2 * HOUR, shortestMs: 2 * HOUR });
+    expect(result.wakeWindows).toEqual({ averageMs: 2 * HOUR, lengthsMs: [2 * HOUR] });
   });
 
   it('is empty when nothing was logged', () => {
@@ -104,11 +107,12 @@ describe('dayRhythmCards', () => {
       },
       {
         key: 'wake',
-        label: 'Wake windows',
-        value: '2h 30m',
+        label: 'Average wake window',
+        value: '3h 25m',
         details: [
-          { label: 'Longest', value: '5h 15m' },
-          { label: 'Shortest', value: '2h 30m' },
+          { label: '1st', value: '2h 30m' },
+          { label: '2nd', value: '2h 30m' },
+          { label: '3rd', value: '5h 15m' },
         ],
       },
       {

@@ -32,6 +32,7 @@ const SETTINGS = {
   feed_reminder_enabled: true,
   feed_reminder_interval_min: 180,
   feed_reminder_at_night: false,
+  bedtime_plan_enabled: true,
   night_start_minutes: 1140,
   night_end_minutes: 420,
   nappy_prompt: 'off',

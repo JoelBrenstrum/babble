@@ -1,5 +1,6 @@
 import { familyHasFeature } from '@babble/config';
 import {
+  bedtimePlan,
   DEFAULT_NIGHT_END_MINUTES,
   DEFAULT_NIGHT_START_MINUTES,
   dayKeyFor,
@@ -10,6 +11,7 @@ import {
   nightSettingsFrom,
   predictAhead,
   predictionSince,
+  type BedtimePlan,
   type InsightsReport,
   type Prediction,
 } from '@babble/domain';
@@ -75,6 +77,30 @@ export function usePrediction(
             timeZone: baby.timezone,
             birthDate: baby.birth_date,
             night: settings ? nightSettingsFrom(settings) : null,
+          })
+        : null,
+    [enabled, events, settings, now, baby.timezone, baby.birth_date],
+  );
+}
+
+export function useBedtimePlan(
+  client: BabbleClient,
+  billingEnabled: boolean,
+  baby: Pick<BabyRow, 'id' | 'timezone' | 'birth_date'>,
+  family: PlanHolder,
+  now: Date,
+  wanted = true,
+): BedtimePlan | null {
+  const enabled = wanted && familyHasFeature(billingEnabled, family.plan, 'predictions');
+  const events = useQuery({ ...eventsSinceQuery(client, baby.id, predictionSince(now)), enabled }).data;
+  const settings = useQuery({ ...babySettingsQuery(client, baby.id), enabled }).data;
+  return useMemo(
+    () =>
+      enabled && events && settings?.bedtime_plan_enabled
+        ? bedtimePlan(events, now, {
+            timeZone: baby.timezone,
+            birthDate: baby.birth_date,
+            night: nightSettingsFrom(settings),
           })
         : null,
     [enabled, events, settings, now, baby.timezone, baby.birth_date],

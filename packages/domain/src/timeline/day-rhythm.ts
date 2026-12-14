@@ -2,7 +2,7 @@ import { nightSettingsFrom, type NightSettingsRow } from '../events/baby-setting
 import type { BabyEvent } from '../events/types';
 import { formatDurationShort } from '../format/duration';
 import { feedGaps, nightStats, sleepSpans, wakeWindows, type NightStat } from '../stats/insights';
-import { median } from '../stats/maths';
+import { mean, median } from '../stats/maths';
 import type { InsightSettings } from '../stats/settings';
 import { dayKeyFor, dayWindow, shiftDay } from '../time/local-time';
 import { isWithinNight, nightWindow } from '../time/night';
@@ -16,9 +16,14 @@ export interface GapStats {
   shortestMs: number;
 }
 
+export interface WakeWindowStats {
+  averageMs: number;
+  lengthsMs: number[];
+}
+
 export interface DayRhythm {
   feedSpacing: GapStats | null;
-  wakeWindows: GapStats | null;
+  wakeWindows: WakeWindowStats | null;
   night: NightStat | null;
   nightFeedGapMs: number | null;
 }
@@ -36,6 +41,11 @@ function gapStats(values: readonly number[]): GapStats | null {
   const typicalMs = median(values);
   if (typicalMs === null) return null;
   return { typicalMs, longestMs: Math.max(...values), shortestMs: Math.min(...values) };
+}
+
+function wakeWindowStats(lengthsMs: number[]): WakeWindowStats | null {
+  const averageMs = mean(lengthsMs, (ms) => ms);
+  return averageMs === null ? null : { averageMs, lengthsMs };
 }
 
 export function dayRhythm(input: {
@@ -64,9 +74,10 @@ export function dayRhythm(input: {
   const nightGaps = gaps.filter((gap) => gap.night && gap.dayKey === nightKey).map((gap) => gap.ms);
   return {
     feedSpacing: gapStats(daytimeGaps.map((gap) => gap.ms)),
-    wakeWindows: gapStats(
+    wakeWindows: wakeWindowStats(
       wakeWindows(spans, settings)
         .filter((window) => withinDay(window.start + window.ms))
+        .sort((a, b) => a.start - b.start)
         .map((window) => window.ms),
     ),
     night: nightStats(spans, [nightKey], now, settings)[0] ?? null,
@@ -75,6 +86,11 @@ export function dayRhythm(input: {
 }
 
 const orDash = (ms: number | null | undefined) => (ms ? formatDurationShort(ms) : '—');
+
+function ordinal(position: number): string {
+  const suffix = position === 1 ? 'st' : position === 2 ? 'nd' : position === 3 ? 'rd' : 'th';
+  return `${position}${suffix}`;
+}
 
 export function dayRhythmCards(rhythm: DayRhythm, isToday: boolean): TotalCard[] {
   const { feedSpacing, wakeWindows: wake, night, nightFeedGapMs } = rhythm;
@@ -93,12 +109,9 @@ export function dayRhythmCards(rhythm: DayRhythm, isToday: boolean): TotalCard[]
   if (wake) {
     cards.push({
       key: 'wake',
-      label: 'Wake windows',
-      value: formatDurationShort(wake.typicalMs),
-      details: [
-        { label: 'Longest', value: formatDurationShort(wake.longestMs) },
-        { label: 'Shortest', value: formatDurationShort(wake.shortestMs) },
-      ],
+      label: 'Average wake window',
+      value: formatDurationShort(wake.averageMs),
+      details: wake.lengthsMs.map((ms, index) => ({ label: ordinal(index + 1), value: formatDurationShort(ms) })),
     });
   }
   if (night || nightFeedGapMs) {

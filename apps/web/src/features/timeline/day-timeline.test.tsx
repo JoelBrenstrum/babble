@@ -121,6 +121,74 @@ describe('DayTimeline', () => {
     expect(screen.queryByText('Likely from 2:10 pm to 3:20 pm (about 1h 10m)')).not.toBeInTheDocument();
   });
 
+  it('draws the bedtime plan in a wider sleep lane, with the night labelled inside its block', async () => {
+    render(
+      <FixtureRouter>
+        <DayTimeline
+          layout={dayLayout([], window, now)}
+          ticks={[]}
+          timeZone={timeZone}
+          units="metric"
+          now={now}
+          nowFrac={null}
+          planned={[
+            {
+              kind: 'nap',
+              late: false,
+              startFrac: 0.64,
+              endFrac: 0.67,
+              text: '3:20–4:05',
+              label: 'Planned nap 3:20 pm–4:05 pm',
+            },
+            {
+              kind: 'nap',
+              late: true,
+              startFrac: 0.7,
+              endFrac: 0.73,
+              text: '5:00 · 15m past',
+              label: 'Planned nap, due at 5:00 pm',
+            },
+            {
+              kind: 'bed',
+              late: false,
+              startFrac: 0.83,
+              endFrac: 1,
+              text: 'Bed by 8:00 pm',
+              label: 'Planned bedtime 8:00 pm',
+            },
+          ]}
+        />
+      </FixtureRouter>,
+    );
+    const nap = await screen.findByRole('img', { name: 'Planned nap 3:20 pm–4:05 pm' });
+    expect(nap).toHaveTextContent('3:20–4:05');
+    expect(nap).toHaveStyle({ top: '64%', height: '3%' });
+    expect(screen.getByRole('img', { name: 'Planned nap, due at 5:00 pm' })).toHaveClass('text-on-caution');
+    expect(screen.getByRole('img', { name: 'Planned bedtime 8:00 pm' })).toHaveTextContent('Bed by 8:00 pm');
+    expect(screen.getByTestId('day-timeline').style.gridTemplateColumns).toContain('1.6fr');
+  });
+
+  it('moves the words of a planned block below the now line that crosses it', async () => {
+    render(
+      <FixtureRouter>
+        <DayTimeline
+          layout={dayLayout([], window, now)}
+          ticks={[]}
+          timeZone={timeZone}
+          units="metric"
+          now={now}
+          nowFrac={0.65}
+          planned={[
+            { kind: 'nap', late: true, startFrac: 0.64, endFrac: 0.68, text: '3:20 · 15m past', label: 'Late nap' },
+            { kind: 'nap', late: false, startFrac: 0.74, endFrac: 0.78, text: '5:40–6:25', label: 'Next nap' },
+          ]}
+        />
+      </FixtureRouter>,
+    );
+    expect(await screen.findByText('3:20 · 15m past')).toHaveStyle({ top: '25%' });
+    expect(screen.getByText('5:40–6:25').style.top).toBe('');
+  });
+
   it('draws recorded entries above predicted blocks so an overlap still opens the entry', async () => {
     const nap = { ...sampleRunningSleep(now), startedAt: now.toISOString() };
     const tip = { title: 'Likely awake', lines: [] };

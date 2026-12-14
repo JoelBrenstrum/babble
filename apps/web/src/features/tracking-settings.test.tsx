@@ -1,7 +1,7 @@
 import type { BabySettings } from '@babble/api';
 import { sampleBaby } from '@babble/api/fixtures';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureClient } from '#/fixtures/client';
@@ -17,6 +17,7 @@ const settings: BabySettings = {
   feed_reminder_enabled: false,
   feed_reminder_interval_min: null,
   feed_reminder_at_night: true,
+  bedtime_plan_enabled: true,
   nappy_prompt: 'feed_start',
   updated_at: '2026-10-01T00:00:00Z',
 };
@@ -81,6 +82,38 @@ describe('BabyTrackingSettings', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'After the first side' }));
     expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { nappy_prompt: 'first_side' });
     expect(await screen.findByRole('checkbox', { name: 'After the first side', checked: true })).toBeInTheDocument();
+  });
+});
+
+describe('BabyTrackingSettings bedtime plan', () => {
+  const renderSettings = (bedtimePlan: boolean) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BabyTrackingSettings
+          client={fixtureClient}
+          babyId={sampleBaby.id}
+          disabled={false}
+          bedtimePlan={bedtimePlan}
+        />
+      </QueryClientProvider>,
+    );
+
+  it('can hide the bedtime plan', async () => {
+    current = settings;
+    updateBabySettings.mockResolvedValue({ ...settings, bedtime_plan_enabled: false });
+    renderSettings(true);
+    const group = await screen.findByRole('radiogroup', { name: 'Bedtime plan' });
+    expect(within(group).getByRole('radio', { name: 'Show' })).toBeChecked();
+    await userEvent.click(within(group).getByRole('radio', { name: 'Hide' }));
+    expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { bedtime_plan_enabled: false });
+    expect(await within(group).findByRole('radio', { name: 'Hide', checked: true })).toBeInTheDocument();
+  });
+
+  it('leaves the choice out for families without the plan', async () => {
+    current = settings;
+    renderSettings(false);
+    await screen.findByLabelText('Night starts');
+    expect(screen.queryByRole('radiogroup', { name: 'Bedtime plan' })).toBeNull();
   });
 });
 

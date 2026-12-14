@@ -12,7 +12,7 @@ device_links    id, code, secret_hash, device, approved_by, expires_at, consumed
 babies          id, family_id, name, birth_date, sex?, timezone,
                 day_start_minutes (0 = midnight), created_at
 baby_settings   baby_id, feed_reminder_interval_min?, feed_reminder_enabled, feed_reminder_at_night,
-                night_start_minutes, night_end_minutes, nappy_prompt
+                night_start_minutes, night_end_minutes, nappy_prompt, bedtime_plan_enabled
 family_settings family_id, units (metric|imperial), downtime_merge_threshold_sec (default 15),
                 auto_end_paused_session_min (default 30)
 push_subscriptions  id, user_id, platform (web|expo), token/endpoint, created_at

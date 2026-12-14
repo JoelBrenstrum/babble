@@ -30,10 +30,12 @@ export function BabyTrackingSettings({
   client,
   babyId,
   disabled,
+  bedtimePlan = false,
 }: {
   client: BabbleClient;
   babyId: string;
   disabled: boolean;
+  bedtimePlan?: boolean;
 }) {
   const queryClient = useQueryClient();
   const settings = useQuery(babySettingsQuery(client, babyId)).data;
@@ -108,6 +110,22 @@ export function BabyTrackingSettings({
           Sleep in this window counts as night sleep; the rest are naps. Dark at night follows it too.
         </Text>
       </View>
+      {bedtimePlan && (
+        <View className="gap-2">
+          <Text className="font-semibold text-label text-ink">Bedtime plan</Text>
+          <Segmented<'show' | 'hide'>
+            value={settings.bedtime_plan_enabled ? 'show' : 'hide'}
+            onChange={(choice) => save({ bedtime_plan_enabled: choice === 'show' })}
+            options={[
+              { value: 'show', label: 'Show' },
+              { value: 'hide', label: 'Hide' },
+            ]}
+          />
+          <Text className="font-sans text-meta text-ink-2">
+            Shows the nap and wake times to aim for on Home, Sleep and Timeline, worked back from when night starts.
+          </Text>
+        </View>
+      )}
       {error && <StatusMessage tone="danger">{error}</StatusMessage>}
     </Card>
   );
