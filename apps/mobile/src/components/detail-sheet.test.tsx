@@ -1,19 +1,21 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { useState } from 'react';
 import { Text } from 'react-native';
 import { DetailSheet, DetailSheetLabel } from './detail-sheet';
 
-function renderSheet(visible: boolean, onClose = jest.fn()) {
-  return render(
-    <DetailSheet visible={visible} title="Feeding plan" badge={<Text>New</Text>} onClose={onClose}>
+function Sheet({ open = true }: { open?: boolean }) {
+  const [visible, setVisible] = useState(open);
+  return (
+    <DetailSheet visible={visible} title="Feeding plan" badge={<Text>New</Text>} onClose={() => setVisible(false)}>
       <DetailSheetLabel>Today</DetailSheetLabel>
       <Text>Body</Text>
-    </DetailSheet>,
+    </DetailSheet>
   );
 }
 
 describe('DetailSheet', () => {
   it('shows its title, badge and content when open', async () => {
-    await renderSheet(true);
+    await render(<Sheet />);
     expect(screen.getByRole('header', { name: 'Feeding plan' })).toBeTruthy();
     expect(screen.getByText('New')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Today' })).toBeTruthy();
@@ -21,15 +23,19 @@ describe('DetailSheet', () => {
   });
 
   it('shows nothing while closed', async () => {
-    await renderSheet(false);
+    await render(<Sheet open={false} />);
     expect(screen.queryByText('Feeding plan')).toBeNull();
   });
 
-  it('closes from the close button or a tap outside', async () => {
-    const onClose = jest.fn();
-    await renderSheet(true, onClose);
+  it('closes from the close button', async () => {
+    await render(<Sheet />);
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('Body')).toBeNull();
+  });
+
+  it('closes from a tap outside', async () => {
+    await render(<Sheet />);
     await fireEvent.press(screen.getByLabelText('Dismiss Feeding plan'));
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Body')).toBeNull();
   });
 });

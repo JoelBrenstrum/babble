@@ -174,6 +174,7 @@ export {
   bedtimePlanBlocks,
   bedtimePlanView,
   plannedTextShift,
+  predictedBesidePlan,
   stepsBackFromBedtime,
   type BedtimePlan,
   type BedtimePlanRow,

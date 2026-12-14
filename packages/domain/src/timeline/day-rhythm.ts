@@ -1,6 +1,7 @@
 import { nightSettingsFrom, type NightSettingsRow } from '../events/baby-settings';
 import type { BabyEvent } from '../events/types';
 import { formatDurationShort } from '../format/duration';
+import { ordinal } from '../format/ordinal';
 import { feedGaps, nightStats, sleepSpans, wakeWindows, type NightStat } from '../stats/insights';
 import { mean, median } from '../stats/maths';
 import type { InsightSettings } from '../stats/settings';
@@ -86,11 +87,6 @@ export function dayRhythm(input: {
 }
 
 const orDash = (ms: number | null | undefined) => (ms ? formatDurationShort(ms) : '—');
-
-function ordinal(position: number): string {
-  const suffix = position === 1 ? 'st' : position === 2 ? 'nd' : position === 3 ? 'rd' : 'th';
-  return `${position}${suffix}`;
-}
 
 export function dayRhythmCards(rhythm: DayRhythm, isToday: boolean): TotalCard[] {
   const { feedSpacing, wakeWindows: wake, night, nightFeedGapMs } = rhythm;

@@ -5,6 +5,7 @@ import {
   bedtimePlan,
   bedtimePlanBlocks,
   plannedTextShift,
+  predictedBesidePlan,
   bedtimePlanView,
   stepsBackFromBedtime,
   typicalDay,
@@ -81,6 +82,18 @@ describe('stepsBackFromBedtime', () => {
     expect(plan('16:30', true)).toEqual(['late awake 16:05', 'asleep 17:40', 'awake 18:25', 'bedtime 20:00']);
   });
 
+  it('reaches back to now however short the wake windows and naps are', () => {
+    const steps = stepsBackFromBedtime({
+      bedtimeMs: ms(5, '20:00'),
+      nowMs: ms(5, '07:00'),
+      asleep: false,
+      wakeWindowMs: 30 * M,
+      napMs: 20 * M,
+    });
+    expect(simple(steps).slice(0, 3)).toEqual(['asleep 07:30', 'awake 07:50', 'asleep 08:20']);
+    expect(steps).toHaveLength(31);
+  });
+
   it('says nothing is late while a nap is running on plan', () => {
     expect(plan('15:30', true)).toEqual(['awake 16:05', 'asleep 17:40', 'awake 18:25', 'bedtime 20:00']);
   });
@@ -129,6 +142,41 @@ describe('bedtimePlan', () => {
   it('knows when a nap is running', () => {
     const napping = [...days(4), ...today, sleep('running', at(5, '12:05'), null)];
     expect(simple(bedtimePlan(napping, new Date(at(5, '12:10')), baby)!.steps)[0]).toBe('awake 12:45');
+  });
+
+  it('treats a paused nap as awake', () => {
+    const paused = makeEvent('sleep', {
+      id: 'paused',
+      startedAt: at(5, '12:05'),
+      endedAt: null,
+      segments: [{ startedAt: at(5, '12:05'), endedAt: at(5, '12:15') }],
+    });
+    const plan = bedtimePlan([...days(4), ...today, paused], new Date(at(5, '12:20')), baby)!;
+    expect(plan.napStartedAt).toBeNull();
+    expect(simple(plan.steps)[0]).toBe('late asleep 12:00');
+  });
+
+  it('counts a resumed nap as running', () => {
+    const resumed = makeEvent('sleep', {
+      id: 'resumed',
+      startedAt: at(5, '12:05'),
+      endedAt: null,
+      segments: [
+        { startedAt: at(5, '12:05'), endedAt: at(5, '12:15') },
+        { startedAt: at(5, '12:18'), endedAt: null },
+      ],
+    });
+    const plan = bedtimePlan([...days(4), ...today, resumed], new Date(at(5, '12:20')), baby)!;
+    expect(plan.napStartedAt).toBe(at(5, '12:05'));
+    expect(simple(plan.steps)[0]).toBe('awake 12:45');
+  });
+
+  it('keeps the set bedtime when the clocks change before tomorrow night', () => {
+    const lateNight = { timeZone: 'America/New_York', night: { nightStartMinutes: 60, nightEndMinutes: 7 * 60 } };
+    const before = bedtimePlan([], new Date('2026-03-07T17:00:00Z'), { ...lateNight, birthDate: '2025-09-01' });
+    const across = bedtimePlan([], new Date('2026-03-08T16:00:00Z'), { ...lateNight, birthDate: '2025-09-01' });
+    expect(before?.bedtime).toBe('2026-03-08T06:00:00.000Z');
+    expect(across?.bedtime).toBe('2026-03-09T05:00:00.000Z');
   });
 
   it('is hidden overnight and for babies too young for a routine', () => {
@@ -283,6 +331,28 @@ describe('bedtimePlanView', () => {
 
   it('is null without a plan', () => {
     expect(bedtimePlanView(null, new Date(at(5, '15:00')), baby)).toBeNull();
+  });
+});
+
+describe('predictedBesidePlan', () => {
+  const item = {
+    kind: 'sleep' as const,
+    startFrac: 0.6,
+    endFrac: 0.7,
+    opacity: 1,
+    label: '',
+    tip: { title: '', lines: [] },
+  };
+  const predicted = { sleep: [item], feeds: [{ ...item, kind: 'feed' as const }] };
+  const block = { kind: 'nap' as const, late: false, startFrac: 0.6, endFrac: 0.7, text: '', label: '' };
+
+  it('drops the likely sleeps when the plan is drawn, keeping the likely feeds', () => {
+    expect(predictedBesidePlan(predicted, [block])).toEqual({ sleep: [], feeds: predicted.feeds });
+  });
+
+  it('keeps the likely sleeps when there is no plan to draw', () => {
+    expect(predictedBesidePlan(predicted, [])).toBe(predicted);
+    expect(predictedBesidePlan(null, [block])).toBeNull();
   });
 });
 

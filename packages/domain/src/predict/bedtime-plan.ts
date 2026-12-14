@@ -1,21 +1,21 @@
+import { napTimeline } from '../events/sleep-stretches';
 import type { BabyEvent } from '../events/types';
 import { formatDuration } from '../format/duration';
 import { DEFAULT_NIGHT_END_MINUTES, DEFAULT_NIGHT_START_MINUTES } from '../format/time-of-day';
 import { ageInMonths } from '../growth/growth';
 import { median } from '../stats/maths';
-import { DAY_MS, HOUR_MS, MINUTE_MS } from '../time/constants';
-import { dayKeyFor, formatTimeOfDay, localInstant } from '../time/local-time';
+import { HOUR_MS, MINUTE_MS } from '../time/constants';
+import { dayKeyFor, formatTimeOfDay, localInstant, shiftDay } from '../time/local-time';
 import { isWithinNight, type NightSettings } from '../time/night';
 import { fractionOf, type TimeWindow } from '../time/windows';
 import { priorsForAge } from './age-priors';
 import { learnRhythm } from './predict-day';
-import type { PredictionBaby } from './predicted-view';
+import type { PredictedItem, PredictionBaby } from './predicted-view';
 import { isRoutineAge } from './wake-window';
 
 const MIN_SAMPLES = 3;
 const ROUND_TO_MS = 5 * MINUTE_MS;
 const MORNING_LEAD_MS = 2 * HOUR_MS;
-const MAX_STEPS = 24;
 
 export interface TypicalDay {
   wakeWindowMs: number;
@@ -101,7 +101,9 @@ export function stepsBackFromBedtime(input: {
 }): BedtimeStep[] {
   const { bedtimeMs, nowMs, asleep, wakeWindowMs, napMs } = input;
   const chain: { kind: BedtimeStepKind; at: number }[] = [{ kind: 'bedtime', at: bedtimeMs }];
-  while (chain[0]!.at > nowMs && chain.length < MAX_STEPS) {
+  const shortest = Math.min(wakeWindowMs, napMs);
+  const limit = shortest > 0 ? Math.ceil((bedtimeMs - nowMs) / shortest) + 1 : 1;
+  while (chain[0]!.at > nowMs && chain.length < limit) {
     const next = chain[0]!;
     chain.unshift(
       next.kind === 'awake' ? { kind: 'asleep', at: next.at - napMs } : { kind: 'awake', at: next.at - wakeWindowMs },
@@ -130,14 +132,16 @@ export function bedtimePlan(events: readonly BabyEvent[], now: Date, baby: Predi
   const usual = typicalDay(events, now, { timeZone: baby.timeZone, night, ageMonths });
   if (!usual) return null;
 
-  const today = localInstant(dayKeyFor(now.toISOString(), baby.timeZone, 0), night.nightStartMinutes, baby.timeZone);
-  const bedtimeMs = today.getTime() > now.getTime() ? today.getTime() : today.getTime() + DAY_MS;
-  const running = events.find((event) => event.type === 'sleep' && event.endedAt === null && !event.deletedAt);
+  const todayKey = dayKeyFor(now.toISOString(), baby.timeZone, 0);
+  const nightStart = (dayKey: string) => localInstant(dayKey, night.nightStartMinutes, baby.timeZone).getTime();
+  const bedtimeMs = nightStart(todayKey) > now.getTime() ? nightStart(todayKey) : nightStart(shiftDay(todayKey, 1));
+  const open = events.find((event) => event.type === 'sleep' && event.endedAt === null && !event.deletedAt);
+  const nap = open?.type === 'sleep' && !napTimeline(open, now).paused ? open : null;
   return {
     ...usual,
     bedtime: new Date(bedtimeMs).toISOString(),
-    napStartedAt: running?.startedAt ?? null,
-    steps: stepsBackFromBedtime({ bedtimeMs, nowMs: now.getTime(), asleep: running !== undefined, ...usual }),
+    napStartedAt: nap?.startedAt ?? null,
+    steps: stepsBackFromBedtime({ bedtimeMs, nowMs: now.getTime(), asleep: nap !== null, ...usual }),
   };
 }
 
@@ -255,6 +259,13 @@ export function bedtimePlanView(
       : `Using typical times for this age: ${usual}. It switches to ${baby.name}'s own once a few days of sleep are logged.`,
     typical: !plan.learned,
   };
+}
+
+export function predictedBesidePlan(
+  predicted: { sleep: PredictedItem[]; feeds: PredictedItem[] } | null,
+  planned: readonly PlannedBlock[],
+): { sleep: PredictedItem[]; feeds: PredictedItem[] } | null {
+  return predicted && planned.length > 0 ? { ...predicted, sleep: [] } : predicted;
 }
 
 const NOW_SLACK = 0.001;

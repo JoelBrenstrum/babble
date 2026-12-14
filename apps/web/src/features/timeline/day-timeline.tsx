@@ -120,7 +120,7 @@ export function DayTimeline({
   night?: NightMarker[];
 }) {
   const lanes = visibleLanes(layout, shown).map((lane) => ({ ...lane, ...LANE_STYLE[lane.key] }));
-  const lead = planned.length > 0 && lanes[0]?.key === 'sleep';
+  const lead = planned.length > 0 && lanes.length > 1 && lanes[0]?.key === 'sleep';
   const columns = {
     gridTemplateColumns: lead
       ? `2.25rem minmax(0, 1.6fr) repeat(${lanes.length - 1}, minmax(0, 1fr))`

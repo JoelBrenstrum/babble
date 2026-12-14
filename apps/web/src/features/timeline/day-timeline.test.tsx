@@ -168,6 +168,27 @@ describe('DayTimeline', () => {
     expect(screen.getByTestId('day-timeline').style.gridTemplateColumns).toContain('1.6fr');
   });
 
+  it('keeps a valid grid when the plan is drawn with only the sleep lane shown', async () => {
+    render(
+      <FixtureRouter>
+        <DayTimeline
+          layout={dayLayout([], window, now)}
+          ticks={[]}
+          timeZone={timeZone}
+          units="metric"
+          now={now}
+          nowFrac={null}
+          lanes={['sleep']}
+          planned={[
+            { kind: 'bed', late: false, startFrac: 0.83, endFrac: 1, text: 'Bed by 8:00 pm', label: 'Bedtime' },
+          ]}
+        />
+      </FixtureRouter>,
+    );
+    expect(await screen.findByRole('img', { name: 'Bedtime' })).toBeInTheDocument();
+    expect(screen.getByTestId('day-timeline').style.gridTemplateColumns).toBe('2.25rem repeat(1, minmax(0, 1fr))');
+  });
+
   it('moves the words of a planned block below the now line that crosses it', async () => {
     render(
       <FixtureRouter>

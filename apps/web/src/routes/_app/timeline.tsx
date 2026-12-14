@@ -6,6 +6,7 @@ import {
   filterLayout,
   parseTimelineLanes,
   shownLanes,
+  predictedBesidePlan,
   predictedLayout,
   predictionText,
   weekSummaryStrip,
@@ -86,7 +87,7 @@ function TimelinePage() {
     showsToday && model?.view === 'day' ? bedtimePlanBlocks(plan, model.day.window, now, baby.timezone) : [];
   const likely =
     showsToday && model?.view === 'day' ? predictedLayout(prediction, model.day.window, now, baby.timezone) : null;
-  const predicted = likely && planned.length > 0 ? { ...likely, sleep: [] } : likely;
+  const predicted = predictedBesidePlan(likely, planned);
   const predictionLine = showsToday ? predictionText(prediction, now, baby.timezone) : null;
   const plus = babble.config.billingEnabled;
   const [pitching, setPitching] = useState(false);

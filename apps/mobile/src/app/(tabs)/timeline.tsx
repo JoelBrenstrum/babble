@@ -9,6 +9,7 @@ import {
   shownLanes,
   dayRhythmCards,
   dayTotalCards,
+  predictedBesidePlan,
   predictedLayout,
   predictionText,
   timelineModel,
@@ -104,7 +105,7 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
     model.view === 'day' && showsToday ? bedtimePlanBlocks(plan, model.day.window, now, baby.timezone) : [];
   const likely =
     model.view === 'day' && showsToday ? predictedLayout(prediction, model.day.window, now, baby.timezone) : null;
-  const predicted = likely && planned.length > 0 ? { ...likely, sleep: [] } : likely;
+  const predicted = predictedBesidePlan(likely, planned);
   const showsPrediction = Boolean(predicted && (predicted.sleep.length || predicted.feeds.length || planned.length));
   const predictionLine = showsToday ? predictionText(prediction, now, baby.timezone) : null;
   const [compare, setCompare] = useState(false);
