@@ -42,7 +42,7 @@ as $$
 declare
   current_session public.events := private.lock_running_session(target_event_id);
   last_side public.side;
-  last_end timestamptz;
+  earliest timestamptz;
 begin
   if current_session.ended_at is not null then
     raise exception 'This session has already finished' using errcode = '22023';
@@ -52,12 +52,14 @@ begin
     return;
   end if;
   select side into last_side from public.timed_segments where event_id = current_session.id order by started_at desc limit 1;
-  select max(ended_at) into last_end from public.timed_segments where event_id = current_session.id;
+  -- Two segments with the same start have no order, and clients only compare to the millisecond.
+  select greatest(max(ended_at), max(started_at) + interval '1 millisecond') into earliest
+  from public.timed_segments where event_id = current_session.id;
   insert into public.timed_segments (event_id, side, started_at)
   values (
     current_session.id,
     case when current_session.type = 'sleep' then null else coalesce(resume_side, last_side, 'left') end,
-    greatest(last_end, least(coalesce(resume_at, now()), now()))
+    greatest(earliest, least(coalesce(resume_at, now()), now()))
   );
   update public.session_details set state = 'running' where event_id = current_session.id;
   update public.events set updated_at = now() where id = current_session.id;
@@ -89,7 +91,11 @@ begin
   if open_side = new_side then
     return;
   end if;
-  select greatest(max(coalesce(ended_at, started_at)), least(coalesce(switch_at, now()), now())) into switches
+  select greatest(
+    max(ended_at),
+    max(started_at) + interval '1 millisecond',
+    least(coalesce(switch_at, now()), now())
+  ) into switches
   from public.timed_segments where event_id = current_session.id;
   update public.timed_segments set ended_at = switches where event_id = current_session.id and ended_at is null;
   insert into public.timed_segments (event_id, side, started_at) values (current_session.id, new_side, switches);

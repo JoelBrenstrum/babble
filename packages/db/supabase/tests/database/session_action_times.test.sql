@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(8);
+select plan(9);
 update private.instance_settings set billing_enabled = false, signup_mode = 'open';
 
 insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at)
@@ -53,6 +53,14 @@ select results_eq(
 select public.pause_session((select id from feed));
 select is(
   (select count(*)::int from stretches where ended_at is null), 0, 'a pause without a time still works');
+
+select public.resume_session((select id from feed), 'left', now() - interval '1 hour');
+select public.switch_side((select id from feed), 'right', now() - interval '1 hour');
+select public.pause_session((select id from feed), now());
+select public.resume_session((select id from feed));
+select is(
+  (select side::text from stretches where ended_at is null), 'right',
+  'resuming keeps the last side even when its switch was moved to the start of the side before');
 
 select ok(
   not has_function_privilege('anon', 'public.pause_session(uuid, timestamptz)', 'execute')

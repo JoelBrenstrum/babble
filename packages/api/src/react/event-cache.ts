@@ -3,7 +3,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { BabbleClient } from '../client';
 import { getEvent, type EventChange } from '../events';
 import { EVENT_LIST_LIMIT, EVENTS_SINCE_LIMIT, queryKeys } from '../queries';
-import { pendingSessionMutations } from './session-mutations';
+import { pendingSessionMutations, sessionMutationsSettled } from './session-mutations';
 
 export type EventQueryShape =
   | { kind: 'single'; id: string }
@@ -150,9 +150,8 @@ export async function applyEventChange(
   babyId: string,
   change: EventChange,
 ): Promise<void> {
-  // Every session mutation refreshes the events once the last one settles, so nothing skipped here is lost.
-  const tapPending = () => pendingSessionMutations(queryClient, babyId) > 0;
-  if (tapPending()) return;
+  // Patching mid-save would undo the tap on screen, and the save's own refresh may have read before this change.
+  await sessionMutationsSettled(queryClient, babyId);
   const invalidateAll = () => queryClient.invalidateQueries({ queryKey: queryKeys.events(babyId) });
   if (!change.id) return invalidateAll();
   if (alreadyCached(findAnyCachedEvent(queryClient, babyId, change.id), change)) return;
@@ -162,6 +161,7 @@ export async function applyEventChange(
   } catch {
     return invalidateAll();
   }
-  if (event.babyId !== babyId || tapPending()) return;
+  if (event.babyId !== babyId) return;
+  if (pendingSessionMutations(queryClient, babyId) > 0) return applyEventChange(queryClient, client, babyId, change);
   patchEventQueries(queryClient, babyId, event);
 }

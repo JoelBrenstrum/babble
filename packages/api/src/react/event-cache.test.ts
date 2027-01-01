@@ -13,6 +13,7 @@ import {
   mergeEvent,
   patchEventQueries,
 } from './event-cache';
+import { sessionMutationKey } from './session-mutations';
 
 const NOW = new Date('2026-10-06T10:00:00Z');
 const babyId = sampleBaby.id;
@@ -210,6 +211,27 @@ describe('applyEventChange', () => {
     await applyEventChange(queryClient, client, babyId, { id: 'feed-9', updatedAt: at(5), deletedAt: null });
     expect(requests).toHaveLength(0);
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('holds a change back while a session tap is sending, then applies it', async () => {
+    const { client, requests, queryClient } = setup();
+    let finish = () => {};
+    const saving = queryClient
+      .getMutationCache()
+      .build(queryClient, {
+        mutationKey: sessionMutationKey(babyId),
+        mutationFn: () => new Promise<void>((resolve) => (finish = resolve)),
+      })
+      .execute(undefined);
+    const applied = applyEventChange(queryClient, client, babyId, { id: 'feed-9', updatedAt: at(5), deletedAt: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(requests).toHaveLength(0);
+
+    finish();
+    await saving;
+    await applied;
+    const list = queryClient.getQueryData<BabyEvent[]>(queryKeys.eventList(babyId, ['breast_feed']))!;
+    expect(list.map((event) => event.id)).toEqual(['feed-9']);
   });
 
   it('falls back to invalidating everything without an id or when the fetch fails', async () => {

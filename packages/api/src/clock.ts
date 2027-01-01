@@ -38,9 +38,9 @@ export type ClockSync = { ok: true; offsetMs: number } | { ok: false; offsetMs: 
 
 export const MAX_SYNC_ROUND_TRIP_MS = 5000;
 
-// A slow round trip only locates the server time to within half its length, so it can't improve on a faster one.
+// Each sample is only right to within half its round trip, so a slower one counts only when the two can't both be true.
 export function isBetterOffset(measured: number, roundTripMs: number, current: number, bestMs: number): boolean {
-  return roundTripMs <= bestMs || Math.abs(measured - current) > roundTripMs / 2;
+  return roundTripMs <= bestMs || Math.abs(measured - current) > (roundTripMs + bestMs) / 2;
 }
 
 // Device clocks can be minutes out; live timers subtract a server start time, so they need the server's "now".

@@ -64,6 +64,11 @@ describe('isBetterOffset', () => {
     expect(isBetterOffset(3000, 4000, 1040, 100)).toBe(false);
   });
 
+  it('ignores a slow round trip that only disagrees within both samples’ error', () => {
+    expect(isBetterOffset(-1999, 4000, 40, 100)).toBe(false);
+    expect(isBetterOffset(-2011, 4000, 40, 100)).toBe(true);
+  });
+
   it('takes a slow round trip that proves the device clock has moved', () => {
     expect(isBetterOffset(60_000, 4000, 1040, 100)).toBe(true);
   });
