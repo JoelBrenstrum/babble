@@ -33,8 +33,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Segmented } from '#/components/ui/segmented';
 import { PageSpinner } from '#/components/ui/spinner';
+import { NoticeChips } from '#/components/ui/notice-chips';
 import { BedtimePlanLine } from '#/features/bedtime-plan';
-import { PredictionLine } from '#/features/home-overview';
+import { sleepNotice } from '#/features/status-notices';
 import { PlusBadge, PlusDialog } from '#/features/plus-dialog';
 import { CompareButton } from '#/features/timeline/compare-button';
 import { DayPanel, dayPanelView, isDayModel } from '#/features/timeline/day-panel';
@@ -243,7 +244,7 @@ function TimelinePage() {
           plusBadge={plus}
           before={
             <>
-              {predictionLine && <PredictionLine text={predictionLine} plus={plus} />}
+              {predictionLine && <NoticeChips notices={[sleepNotice(predictionLine, plus)]} />}
               {planView && <BedtimePlanLine view={planView} hiding={planHiding} plus={plus} />}
             </>
           }

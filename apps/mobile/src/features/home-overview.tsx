@@ -7,17 +7,20 @@ import {
   type BabyEvent,
   type BedtimePlanView,
   type DaySummary,
+  type FeedDueText,
+  type StatusText,
   type Units,
 } from '@babble/domain';
 import { Link } from 'expo-router';
-import { AlarmClock, Moon, Plus } from 'lucide-react-native';
+import { Plus } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { BabyHeader } from '@/components/baby-header';
 import { Card } from '@/components/card';
+import { NoticeChips } from '@/components/notice-chips';
 import { TrackerIcon } from '@/components/tracker-icon';
-import { PlusBadge } from '@/components/plus';
 import { BedtimePlanSummary, WindDownBanner } from '@/features/bedtime-plan';
+import { feedNotice, sleepNotice } from '@/features/status-notices';
 import { useTokenColor } from '@/lib/theme';
 
 export function HomeOverview({
@@ -51,8 +54,8 @@ export function HomeOverview({
   units: Units;
   now: Date;
   renderRunning: (event: BabyEvent) => ReactNode;
-  feedDue?: { text: string; overdue: boolean } | null;
-  prediction?: string | null;
+  feedDue?: FeedDueText | null;
+  prediction?: StatusText | null;
   predictionPlus?: boolean;
   bedtimePlan?: BedtimePlanView | null;
   planHiding?: BedtimePlanHiding;
@@ -62,7 +65,9 @@ export function HomeOverview({
   canAddBaby?: boolean;
 }) {
   const iconColor = useTokenColor('--ink');
-  const dueColor = useTokenColor(feedDue?.overdue ? '--on-caution' : '--on-feed-right');
+  const notices = [feedDue && feedNotice(feedDue), prediction && sleepNotice(prediction, predictionPlus)].filter(
+    (notice) => notice !== null,
+  );
   return (
     <View className="gap-4">
       <BabyHeader
@@ -76,22 +81,8 @@ export function HomeOverview({
       {running.map((event) => (
         <View key={event.id}>{renderRunning(event)}</View>
       ))}
-      {feedDue && (
-        <View
-          accessibilityRole="text"
-          className={`flex-row items-center gap-3 rounded-card px-4 py-3 ${feedDue.overdue ? 'bg-caution-soft' : 'bg-feed-right-soft'}`}
-        >
-          <AlarmClock color={dueColor} size={20} strokeWidth={2.75} />
-          <Text
-            className={`flex-1 font-semibold text-body ${feedDue.overdue ? 'text-on-caution' : 'text-on-feed-right'}`}
-          >
-            {feedDue.text}
-          </Text>
-        </View>
-      )}
+      <NoticeChips notices={notices} />
       {windDown && <WindDownBanner text={windDown} />}
-
-      {prediction && <PredictionLine text={prediction} plus={predictionPlus} />}
       <Card className="flex-row">
         {[
           ['Sleep today', summary ? formatDuration(summary.sleepMs, { seconds: false }) : '—'],
@@ -149,17 +140,6 @@ export function HomeOverview({
           );
         })}
       </Card>
-    </View>
-  );
-}
-
-export function PredictionLine({ text, plus = false }: { text: string; plus?: boolean }) {
-  const color = useTokenColor('--on-sleep');
-  return (
-    <View className="flex-row items-center gap-3 rounded-card bg-sleep-soft px-4 py-3">
-      <Moon color={color} size={20} strokeWidth={2.75} />
-      <Text className="flex-1 font-semibold text-body text-on-sleep">{text}</Text>
-      {plus && <PlusBadge />}
     </View>
   );
 }

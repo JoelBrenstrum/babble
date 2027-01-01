@@ -158,7 +158,9 @@ export {
   feedReminderPatch,
   nextFeedDue,
   type FeedDueMarker,
+  type FeedDueText,
 } from './events/feed-due';
+export type { StatusText } from './format/status-text';
 export { importedNote, summariseImport } from './huckleberry/summary';
 export { type PredictedBlock, type PredictedWindow } from './predict/predict-day';
 export {

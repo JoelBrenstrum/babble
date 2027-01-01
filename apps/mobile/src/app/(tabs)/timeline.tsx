@@ -46,8 +46,9 @@ import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { PlusBadge, PlusDialog } from '@/components/plus';
 import { useCanLog } from '@/lib/use-can-log';
+import { NoticeChips } from '@/components/notice-chips';
 import { BedtimePlanLine } from '@/features/bedtime-plan';
-import { PredictionLine } from '@/features/home-overview';
+import { sleepNotice } from '@/features/status-notices';
 import { DayComparisonCard } from '@/features/timeline/day-comparison';
 import { DayTimeline } from '@/features/timeline/day-timeline';
 import { LaneToggles } from '@/features/timeline/lane-toggles';
@@ -284,7 +285,7 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
         ) : model.view === 'day' ? (
           <>
             {!comparing && <SummaryStrip items={daySummaryStrip(model.day.summary)} />}
-            {predictionLine && <PredictionLine text={predictionLine} plus={config.billingEnabled} />}
+            {predictionLine && <NoticeChips notices={[sleepNotice(predictionLine, config.billingEnabled)]} />}
             {planView && <BedtimePlanLine view={planView} hiding={planHiding} plus={config.billingEnabled} />}
             {comparing ? (
               <ComparedTimelines

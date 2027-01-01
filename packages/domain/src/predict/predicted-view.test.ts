@@ -21,7 +21,10 @@ describe('predictionSince', () => {
 describe('predictionText', () => {
   it('says when a running nap will likely end', () => {
     const blocks = [block('sleep', '2026-10-13T00:00:00Z', '2026-10-13T01:20:00Z', true)];
-    expect(predictionText({ blocks, wakeWindow: null }, NOW, TZ)).toBe('Likely awake around 2:20 pm');
+    expect(predictionText({ blocks, wakeWindow: null }, NOW, TZ)).toEqual({
+      text: 'Likely awake around 2:20 pm',
+      short: 'Awake ~2:20 pm',
+    });
   });
 
   it('says when the next nap will likely start', () => {
@@ -29,7 +32,10 @@ describe('predictionText', () => {
       block('feed', '2026-10-13T00:00:00Z', '2026-10-13T00:40:00Z', true),
       block('sleep', '2026-10-13T00:50:00Z', '2026-10-13T02:00:00Z'),
     ];
-    expect(predictionText({ blocks, wakeWindow: null }, NOW, TZ)).toBe('Likely asleep around 1:50 pm');
+    expect(predictionText({ blocks, wakeWindow: null }, NOW, TZ)).toEqual({
+      text: 'Likely asleep around 1:50 pm',
+      short: 'Asleep ~1:50 pm',
+    });
   });
 
   it('gives a wake-up range when the running nap has a wide one', () => {
@@ -38,7 +44,21 @@ describe('predictionText', () => {
         endWindow: { from: '2026-10-13T01:00:00Z', to: '2026-10-13T01:40:00Z' },
       }),
     ];
-    expect(predictionText({ blocks, wakeWindow: null }, NOW, TZ)).toBe('Likely awake 2:00 pm–2:40 pm');
+    expect(predictionText({ blocks, wakeWindow: null }, NOW, TZ)).toEqual({
+      text: 'Likely awake 2:00 pm–2:40 pm',
+      short: 'Awake 2:00–2:40 pm',
+    });
+  });
+
+  it('keeps both halves of the day when a range crosses midday', () => {
+    const blocks = [
+      block('sleep', '2026-10-12T22:00:00Z', '2026-10-12T23:10:00Z', true, {
+        endWindow: { from: '2026-10-12T22:50:00Z', to: '2026-10-12T23:20:00Z' },
+      }),
+    ];
+    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-12T22:30:00Z'), TZ)?.short).toBe(
+      'Awake 11:50 am–12:20 pm',
+    );
   });
 
   it('rounds a narrow range down to a single time', () => {
@@ -47,32 +67,40 @@ describe('predictionText', () => {
         startWindow: { from: '2026-10-13T00:48:00Z', to: '2026-10-13T00:55:00Z' },
       }),
     ];
-    expect(predictionText({ blocks, wakeWindow: null }, NOW, TZ)).toBe('Likely asleep around 1:50 pm');
+    expect(predictionText({ blocks, wakeWindow: null }, NOW, TZ)).toEqual({
+      text: 'Likely asleep around 1:50 pm',
+      short: 'Asleep ~1:50 pm',
+    });
   });
 
   it('describes the sleep window relative to now', () => {
     const startWindow = { from: '2026-10-13T00:40:00Z', to: '2026-10-13T01:05:00Z' };
     const blocks = [block('sleep', '2026-10-13T00:50:00Z', '2026-10-13T02:00:00Z', false, { startWindow })];
-    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T00:30:00Z'), TZ)).toBe(
-      'Next sleep likely 1:40 pm–2:05 pm',
-    );
-    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T00:50:00Z'), TZ)).toBe(
-      'Sleep window open until 2:05 pm',
-    );
-    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T01:10:00Z'), TZ)).toBe(
-      'Past the usual sleep window, likely ready now',
-    );
+    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T00:30:00Z'), TZ)).toEqual({
+      text: 'Next sleep likely 1:40 pm–2:05 pm',
+      short: 'Sleep 1:40–2:05 pm',
+    });
+    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T00:50:00Z'), TZ)).toEqual({
+      text: 'Sleep window open until 2:05 pm',
+      short: 'Asleep by 2:05 pm',
+    });
+    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T01:10:00Z'), TZ)).toEqual({
+      text: 'Past the usual sleep window, likely ready now',
+      short: 'Ready for sleep',
+    });
   });
 
   it('stays honest when a running nap outlasts its estimate', () => {
     const endWindow = { from: '2026-10-13T01:00:00Z', to: '2026-10-13T01:40:00Z' };
     const blocks = [block('sleep', '2026-10-13T00:00:00Z', '2026-10-13T01:20:00Z', true, { endWindow })];
-    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T01:30:00Z'), TZ)).toBe(
-      'Likely awake by 2:40 pm',
-    );
-    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T01:45:00Z'), TZ)).toBe(
-      'Sleeping longer than usual',
-    );
+    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T01:30:00Z'), TZ)).toEqual({
+      text: 'Likely awake by 2:40 pm',
+      short: 'Awake by 2:40 pm',
+    });
+    expect(predictionText({ blocks, wakeWindow: null }, new Date('2026-10-13T01:45:00Z'), TZ)).toEqual({
+      text: 'Sleeping longer than usual',
+      short: 'Longer than usual',
+    });
   });
 
   it('leads with the wake window while the baby is awake', () => {
@@ -84,10 +112,11 @@ describe('predictionText', () => {
       napMs: null,
     };
     const blocks = [block('sleep', '2026-10-13T01:00:00Z', '2026-10-13T02:00:00Z')];
-    expect(predictionText({ blocks, wakeWindow }, NOW, TZ)).toBe(
-      'Wake window 1h 23m–1h 45m · start settling in 23m · around 1:53 pm',
-    );
-    expect(predictionText({ blocks: [], wakeWindow }, NOW, TZ)).toMatch(/^Wake window/);
+    expect(predictionText({ blocks, wakeWindow }, NOW, TZ)).toEqual({
+      text: 'Wake window 1h 23m–1h 45m · start settling in 23m · around 1:53 pm',
+      short: 'Settle in 23m',
+    });
+    expect(predictionText({ blocks: [], wakeWindow }, NOW, TZ)?.text).toMatch(/^Wake window/);
   });
 
   it('says nothing without a prediction', () => {
