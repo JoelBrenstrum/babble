@@ -26,7 +26,8 @@ import { useSelectBaby } from '#/lib/use-select-baby';
 
 export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ context, location }) => {
-    const { session } = (await context.babble.client.auth.getSession()).data;
+    // The saved login opens the app at once; getSession would wait on the network to refresh an expired token.
+    const session = context.babble.savedSession() ?? (await context.babble.client.auth.getSession()).data.session;
     await queryCacheRestored();
     const active = {
       activeFamilyId: readStorage(storageKeys.activeFamily),

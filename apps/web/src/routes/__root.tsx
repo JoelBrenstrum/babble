@@ -1,6 +1,6 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { syncClock, toBabbleError } from '@babble/api';
-import { NotifyProvider, type Notify } from '@babble/api/react';
+import { authEventUserId, syncClock, toBabbleError } from '@babble/api';
+import { NotifyProvider, refetchFailed, type Notify } from '@babble/api/react';
 import {
   HeadContent,
   Outlet,
@@ -97,9 +97,9 @@ function RootComponent() {
   const resume = useResumeRefresh(queryClient, reloadStuckNavigation);
 
   useEffect(() => {
-    let userId: string | null | undefined;
+    let userId: string | null | undefined = babble.startedAs ?? undefined;
     const { data } = babble.client.auth.onAuthStateChange((event, session) => {
-      const nextUserId = session?.user.id ?? null;
+      const nextUserId = authEventUserId(event, session?.user.id ?? null, babble.savedSession()?.user.id ?? null);
       const effects = authEffects(event, userId, nextUserId);
       if (effects.accountChanged) {
         clearAccountStorage();
@@ -110,6 +110,8 @@ function RootComponent() {
       if (effects.refresh) {
         void queryClient.invalidateQueries();
         void router.invalidate();
+      } else if (event === 'TOKEN_REFRESHED') {
+        void refetchFailed(queryClient);
       }
     });
     return () => data.subscription.unsubscribe();

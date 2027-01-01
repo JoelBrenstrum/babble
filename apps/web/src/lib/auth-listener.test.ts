@@ -19,6 +19,10 @@ describe('authEffects', () => {
     expect(authEffects('SIGNED_IN', undefined, 'u1')).toEqual({ accountChanged: false, refresh: true });
   });
 
+  it('clears and refreshes when the login the app opened with turns out to be gone', () => {
+    expect(authEffects('INITIAL_SESSION', 'u1', null)).toEqual({ accountChanged: true, refresh: true });
+  });
+
   it('clears and refreshes on sign-out', () => {
     expect(authEffects('SIGNED_OUT', 'u1', null)).toEqual({ accountChanged: true, refresh: true });
   });
