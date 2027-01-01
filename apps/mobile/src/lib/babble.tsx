@@ -1,5 +1,15 @@
 import 'react-native-url-polyfill/auto';
-import { accountChanged, createBabbleClient, fetchWithDeviceName, trySyncClock, type BabbleClient } from '@babble/api';
+import {
+  authEffects,
+  createBabbleClient,
+  fetchAsSignedIn,
+  fetchWithDeviceName,
+  parseSavedSession,
+  sessionStorageKey,
+  trySyncClock,
+  type BabbleClient,
+} from '@babble/api';
+import { refetchFailed } from '@babble/api/react';
 import { ConfigError, type PublicConfig } from '@babble/config';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
@@ -26,6 +36,12 @@ const sessionStorage = chunkedStore(
   AsyncStorage,
 );
 
+const readSavedSession = (config: PublicConfig) =>
+  sessionStorage
+    .getItem(sessionStorageKey(config.supabaseUrl))
+    .then(parseSavedSession)
+    .catch(() => null);
+
 void loadDeviceName();
 
 export function BabbleProvider({ children }: { children: ReactNode }) {
@@ -34,7 +50,12 @@ export function BabbleProvider({ children }: { children: ReactNode }) {
       const config = readMobileConfig();
       const client = createBabbleClient(config, {
         auth: { storage: sessionStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-        global: { fetch: fetchWithDeviceName(currentDeviceName) },
+        global: {
+          fetch: fetchWithDeviceName(
+            currentDeviceName,
+            fetchAsSignedIn(config.supabaseAnonKey, () => readSavedSession(config)),
+          ),
+        },
       });
       return { ok: true as const, config, client };
     } catch (error) {
@@ -79,25 +100,37 @@ function ConfiguredProvider({
 
   useEffect(() => {
     let cancelled = false;
-    client.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!cancelled) setSession(data.session);
+    let userId: string | null | undefined;
+    // The saved login opens the app at once; getSession would wait on the network to refresh an expired token.
+    readSavedSession(config)
+      .then(async (saved) => saved ?? (await client.auth.getSession()).data.session)
+      .then((opened) => {
+        if (cancelled || userId !== undefined) return;
+        if (opened) userId = opened.user.id;
+        setSession(opened);
       })
       .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setSessionLoaded(true);
       });
-    let userId: string | null | undefined;
-    const { data } = client.auth.onAuthStateChange((event, next) => {
+    const applyAuth = (event: string, next: Session | null) => {
       const nextUserId = next?.user.id ?? null;
-      if (accountChanged(userId, nextUserId)) {
+      const effects = authEffects(event, userId, nextUserId);
+      if (effects.accountChanged) {
         queryClient.clear();
         setAccountEpoch((epoch) => epoch + 1);
       }
       userId = nextUserId;
       setSession(next);
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') void queryClient.invalidateQueries();
+      if (effects.refresh) void queryClient.invalidateQueries();
+      if (event === 'TOKEN_REFRESHED') void refetchFailed(queryClient);
+    };
+    const { data } = client.auth.onAuthStateChange((event, next) => {
+      if (next || event !== 'INITIAL_SESSION') return applyAuth(event, next);
+      // No session at startup can just mean the token couldn't be refreshed offline; the login is still saved.
+      void readSavedSession(config).then((saved) => {
+        if (!cancelled && !saved) applyAuth(event, null);
+      });
     });
     // Supabase only refreshes tokens while the app is in the foreground on React Native.
     void trySyncClock(client);
@@ -116,7 +149,7 @@ function ConfiguredProvider({
       clearInterval(clockTimer);
       appState.remove();
     };
-  }, [client, queryClient]);
+  }, [client, config, queryClient]);
 
   return (
     <BabbleContext.Provider value={{ config, client, session, sessionLoaded, accountEpoch }}>

@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient, type SupabaseClientOptions } from '@supabase/supabase-js';
 import type { Database } from './database.types';
+import { sessionStorageKey } from './saved-session';
 
 export type BabbleClient = SupabaseClient<Database>;
 
@@ -9,6 +10,6 @@ export function createBabbleClient(
 ): BabbleClient {
   return createClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
     ...options,
-    auth: { flowType: 'pkce', ...options?.auth },
+    auth: { flowType: 'pkce', storageKey: sessionStorageKey(config.supabaseUrl), ...options?.auth },
   });
 }
