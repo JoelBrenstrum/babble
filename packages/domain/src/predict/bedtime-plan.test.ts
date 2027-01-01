@@ -259,6 +259,40 @@ describe('the whole day', () => {
     ]);
   });
 
+  it('joins a nap interrupted for a few minutes while it is still running', () => {
+    const today = [sleep('a', at(5, '08:50'), at(5, '09:05')), sleep('b', at(5, '09:10'), null)];
+    const running = view([...before, ...today], 5, '09:20');
+    expect(running.past).toMatchObject({ note: null, rows: [{ title: 'Woke up' }] });
+    expect(running.rows[0]!.hint).toBe('Since 9:10 am');
+  });
+
+  it('leaves the awake time in a nap out of how long she slept', () => {
+    const nap = makeEvent('sleep', {
+      id: 'broken',
+      startedAt: at(5, '08:30'),
+      endedAt: at(5, '09:30'),
+      segments: [
+        { startedAt: at(5, '08:30'), endedAt: at(5, '08:40') },
+        { startedAt: at(5, '09:10'), endedAt: at(5, '09:30') },
+      ],
+    });
+    expect(view([...before, nap], 5, '09:40').past!.rows[1]!.hint).toContain('Slept 30m, 15m shorter than ideal');
+  });
+
+  it('counts an early sleep that runs into the night as bedtime', () => {
+    const asleep = [...before.filter((event) => event.id !== 'night-4'), sleep('tonight', at(4, '18:20'), null)];
+    const rows = view(asleep, 4, '20:00').past!.rows;
+    expect(rows.at(-1)).toMatchObject({ title: 'Asleep for the night', tag: '40m early' });
+    expect(rows.filter((row) => row.kind === 'nap')).toHaveLength(4);
+  });
+
+  it('keeps bedtime when it is the only sleep logged', () => {
+    const only = [sleep('tonight', at(4, '19:20'), null)];
+    const now = new Date(at(4, '21:00'));
+    const plan = bedtimePlan(only, now, { timeZone: TZ, night: NIGHT, birthDate: '2026-04-20' });
+    expect(bedtimePlanView(plan, now, baby)!.past?.rows.map((row) => row.title)).toEqual(['Asleep for the night']);
+  });
+
   it('has nothing to look back on when no sleep was logged today', () => {
     expect(view(days(3), 5, '15:00').past).toBeNull();
   });

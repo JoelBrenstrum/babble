@@ -12,6 +12,7 @@ const nearestFive = (ms: number) => Math.round(ms / FIVE_MINUTES_MS) * FIVE_MINU
 export interface SleepSpan {
   start: number;
   end: number | null;
+  asleepMs: number;
 }
 
 export interface DaySleeps {
@@ -32,15 +33,22 @@ export function sleepSpans(events: readonly BabyEvent[], now: Date): SleepSpan[]
       if (event.type !== 'sleep' || event.deletedAt) return [];
       const { intervals, paused } = napTimeline(event, now);
       const running = event.endedAt === null && !paused;
-      return [{ start: Date.parse(event.startedAt), end: running ? null : intervals.at(-1)!.end.getTime() }];
+      return [
+        {
+          start: Date.parse(event.startedAt),
+          end: running ? null : intervals.at(-1)!.end.getTime(),
+          asleepMs: intervals.reduce((total, { start, end }) => total + end.getTime() - start.getTime(), 0),
+        },
+      ];
     })
     .filter((span) => span.start <= now.getTime())
     .sort((a, b) => a.start - b.start);
   const merged: SleepSpan[] = [];
   for (const span of spans) {
     const previous = merged.at(-1);
-    if (previous?.end && span.end && span.start - previous.end < SAME_NAP_GAP_MS) {
-      previous.end = Math.max(previous.end, span.end);
+    if (previous?.end && span.start - previous.end < SAME_NAP_GAP_MS) {
+      previous.end = span.end && Math.max(previous.end, span.end);
+      previous.asleepMs += span.asleepMs;
     } else merged.push({ ...span });
   }
   return merged;
@@ -57,7 +65,9 @@ export function daySleeps(
   );
   const today = spans.filter((span) => span.start >= morningMs && span.start < morningMs + DAY_MS);
   const bedIndex = over
-    ? today.findIndex((span) => span.start >= bedtimeMs - BEDTIME_FLEX_MS || isNightSleep(span, isNight))
+    ? today.findIndex(
+        (span) => span.end === null || span.start >= bedtimeMs - BEDTIME_FLEX_MS || isNightSleep(span, isNight),
+      )
     : -1;
   return {
     woke: lastNight.length > 0 ? Math.max(...lastNight.map((span) => span.end!)) : null,
@@ -66,7 +76,7 @@ export function daySleeps(
   };
 }
 
-export function isNightSleep({ start, end }: SleepSpan, isNight: (at: number) => boolean): boolean {
+export function isNightSleep({ start, end }: Omit<SleepSpan, 'asleepMs'>, isNight: (at: number) => boolean): boolean {
   return isNight(start) || (end !== null && isNight((start + end) / 2));
 }
 

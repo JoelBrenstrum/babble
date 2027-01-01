@@ -433,7 +433,7 @@ export function sampleBedtimePlanView(sample: BedtimePlanSample): BedtimePlanVie
         ahead,
         {
           woke: at(slept.woke),
-          naps: slept.naps.map(([start, end]) => ({ start: at(start), end: at(end) })),
+          naps: slept.naps.map(([start, end]) => ({ start: at(start), end: at(end), asleepMs: at(end) - at(start) })),
           bed: slept.bed ? at(slept.bed) : null,
         },
         at('06:45'),

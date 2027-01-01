@@ -50,6 +50,7 @@ export interface BedtimeStep {
 export interface PastNap {
   startedAt: string;
   endedAt: string | null;
+  asleepMs: number;
   ideal: { start: string; end: string } | null;
 }
 
@@ -248,7 +249,7 @@ export function withDay(
   bedtimeMs: number,
   usual: UsualSleep,
 ): BedtimePlan {
-  if (sleeps.woke === null && sleeps.naps.length === 0) return plan;
+  if (sleeps.woke === null && sleeps.bed === null && sleeps.naps.length === 0) return plan;
   const ideal = idealDay(usualWakeMs, bedtimeMs, usual);
   const ahead = plan.phase === 'night' ? [] : plan.steps.filter((step) => step.kind === 'asleep');
   const starts = [...sleeps.naps.map((nap) => nap.start), ...ahead.map((step) => Date.parse(step.at))];
@@ -270,11 +271,12 @@ export function withDay(
     day: {
       bedtime: iso(bedtimeMs),
       woke: sleeps.woke === null ? null : { at: iso(sleeps.woke), ideal: iso(ideal.wake) },
-      naps: sleeps.naps.map(({ start, end }, index) => {
+      naps: sleeps.naps.map(({ start, end, asleepMs }, index) => {
         const slot = slots[index];
         return {
           startedAt: iso(start),
           endedAt: isoOrNull(end),
+          asleepMs,
           ideal: slot ? { start: iso(slot.start), end: iso(slot.end) } : null,
         };
       }),
@@ -487,8 +489,9 @@ export function bedtimePlanView(
     };
   });
   if (plan.napStartedAt) {
-    const ideal = plan.day?.naps.at(-1)?.ideal?.start;
-    const startIsOff = ideal && isOff(Date.parse(plan.napStartedAt) - Date.parse(ideal));
+    const nap = plan.day?.naps.at(-1);
+    const ideal = nap?.ideal?.start;
+    const startIsOff = ideal && isOff(Date.parse(nap.startedAt) - Date.parse(ideal));
     rows.unshift({
       kind: 'napping',
       title: ROW_TITLES.napping,
@@ -586,9 +589,8 @@ function pastView(plan: BedtimePlan, now: Date, timeZone: string): BedtimePlanVi
     hint: `Ideal ${clock(ideal)}`,
   });
 
-  const rows: BedtimePlanRow[] = day.naps.flatMap(({ startedAt, endedAt, ideal }) => {
+  const rows: BedtimePlanRow[] = day.naps.flatMap(({ startedAt, endedAt, asleepMs: slept, ideal }) => {
     if (!endedAt) return [];
-    const slept = gap(startedAt, endedAt);
     const extra = ideal ? slept - gap(ideal.start, ideal.end) : 0;
     const length = isOff(extra)
       ? `Slept ${short(slept)}, ${short(Math.abs(extra))} ${extra > 0 ? 'longer' : 'shorter'} than ideal`
