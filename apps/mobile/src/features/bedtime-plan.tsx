@@ -1,9 +1,11 @@
+import type { BedtimePlanHiding } from '@babble/api/react';
 import type { BedtimePlanRow, BedtimePlanView, BedtimeRowKind } from '@babble/domain';
 import { router } from 'expo-router';
 import {
   BedDouble,
   ChartNoAxesColumn,
   ChevronRight,
+  EyeOff,
   Hourglass,
   Info,
   Moon,
@@ -14,6 +16,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { DetailSheet, DetailSheetLabel } from '@/components/detail-sheet';
+import { StatusMessage } from '@/components/status-message';
 import { PlusBadge } from '@/components/plus';
 import { useTokenColor } from '@/lib/theme';
 
@@ -65,11 +68,13 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
 function BedtimePlanSheet({
   view,
   plus,
+  hiding,
   visible,
   onClose,
 }: {
   view: BedtimePlanView;
   plus: boolean;
+  hiding?: BedtimePlanHiding;
   visible: boolean;
   onClose: () => void;
 }) {
@@ -81,7 +86,7 @@ function BedtimePlanSheet({
     <DetailSheet visible={visible} title="Bedtime plan" badge={plus && <PlusBadge />} onClose={onClose}>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={`Bedtime tonight ${view.bedtime}, change in Settings`}
+        accessibilityLabel={`${view.night ? 'Bedtime tomorrow' : 'Bedtime tonight'} ${view.bedtime}, change in Settings`}
         onPress={() => {
           onClose();
           router.push('/settings');
@@ -92,14 +97,20 @@ function BedtimePlanSheet({
           <BedDouble size={20} color={sleep} strokeWidth={2.5} />
         </View>
         <View className="flex-1">
-          <Text className="font-sans text-meta text-ink-2">Bedtime tonight</Text>
+          <Text className="font-sans text-meta text-ink-2">{view.night ? 'Bedtime tomorrow' : 'Bedtime tonight'}</Text>
           <Text className="font-bold text-heading text-ink">{view.bedtime}</Text>
+          <Text className="font-sans text-meta text-ink-2">{view.bedtimeRange}</Text>
         </View>
         <View className="h-9 flex-row items-center gap-1.5 rounded-[10px] bg-raised px-3">
           <Pencil size={14} color={ink} strokeWidth={2.5} />
           <Text className="font-semibold text-label text-ink">Change</Text>
         </View>
       </Pressable>
+      <View className={`rounded-tile px-3 py-2.5 ${view.outlook.offTarget ? 'bg-caution-soft' : 'bg-sleep-soft'}`}>
+        <Text className={`font-semibold text-body ${view.outlook.offTarget ? 'text-on-caution' : 'text-on-sleep'}`}>
+          {view.outlook.text}
+        </Text>
+      </View>
       <DetailSheetLabel>Aim for these times</DetailSheetLabel>
       <View className="gap-0.5">
         {view.rows.map((row) => (
@@ -110,6 +121,20 @@ function BedtimePlanSheet({
         <BasisIcon size={15} color={muted} strokeWidth={2.5} style={{ marginTop: 2 }} />
         <Text className="flex-1 font-sans text-meta text-ink-2">{view.basis}</Text>
       </View>
+      {hiding?.hide && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={hiding.busy}
+          onPress={() => void hiding.hide?.()}
+          className={`h-tap flex-row items-center justify-center gap-2 rounded-button bg-surface active:opacity-80 ${hiding.busy ? 'opacity-60' : ''}`}
+        >
+          <EyeOff size={16} color={ink} strokeWidth={2.5} />
+          <Text className="font-semibold text-label text-ink">
+            {view.night ? 'Hide until morning' : 'Hide until tomorrow'}
+          </Text>
+        </Pressable>
+      )}
+      {hiding?.error && <StatusMessage tone="danger">{hiding.error}</StatusMessage>}
     </DetailSheet>
   );
 }
@@ -117,6 +142,7 @@ function BedtimePlanSheet({
 function PlanButton({
   view,
   plus,
+  hiding,
   label,
   late,
   className,
@@ -124,6 +150,7 @@ function PlanButton({
 }: {
   view: BedtimePlanView;
   plus: boolean;
+  hiding?: BedtimePlanHiding;
   label: string;
   late: boolean;
   className: string;
@@ -142,12 +169,20 @@ function PlanButton({
         {children}
         <ChevronRight size={18} color={chevron} strokeWidth={2.5} />
       </Pressable>
-      <BedtimePlanSheet view={view} plus={plus} visible={open} onClose={() => setOpen(false)} />
+      <BedtimePlanSheet view={view} plus={plus} hiding={hiding} visible={open} onClose={() => setOpen(false)} />
     </>
   );
 }
 
-export function BedtimePlanSummary({ view, plus = false }: { view: BedtimePlanView; plus?: boolean }) {
+export function BedtimePlanSummary({
+  view,
+  plus = false,
+  hiding,
+}: {
+  view: BedtimePlanView;
+  plus?: boolean;
+  hiding?: BedtimePlanHiding;
+}) {
   const { summary } = view;
   const Icon = summary.late ? Hourglass : KIND_ICONS[summary.kind];
   const iconColor = useTokenColor(summary.late ? '--on-caution' : '--sleep');
@@ -156,6 +191,7 @@ export function BedtimePlanSummary({ view, plus = false }: { view: BedtimePlanVi
     <PlanButton
       view={view}
       plus={plus}
+      hiding={hiding}
       label={`Bedtime plan: ${summary.title}`}
       late={summary.late}
       className="gap-2.5 rounded-tile py-2 pl-3 pr-1"
@@ -175,13 +211,22 @@ export function BedtimePlanSummary({ view, plus = false }: { view: BedtimePlanVi
   );
 }
 
-export function BedtimePlanLine({ view, plus = false }: { view: BedtimePlanView; plus?: boolean }) {
+export function BedtimePlanLine({
+  view,
+  plus = false,
+  hiding,
+}: {
+  view: BedtimePlanView;
+  plus?: boolean;
+  hiding?: BedtimePlanHiding;
+}) {
   const { timeline } = view;
   const ink = timeline.late ? 'text-on-caution' : 'text-on-sleep';
   return (
     <PlanButton
       view={view}
       plus={plus}
+      hiding={hiding}
       label={`Bedtime plan: ${timeline.title} ${timeline.sub}`}
       late={timeline.late}
       className="gap-2.5 rounded-button py-2.5 pl-3.5 pr-2.5"
@@ -194,5 +239,43 @@ export function BedtimePlanLine({ view, plus = false }: { view: BedtimePlanView;
       </Text>
       {plus && <PlusBadge />}
     </PlanButton>
+  );
+}
+
+export function BedtimePlanHidden({ hiding }: { hiding: BedtimePlanHiding }) {
+  const muted = useTokenColor('--ink-2');
+  if (!hiding.hiddenUntil) return null;
+  return (
+    <View className="gap-2">
+      <View className="flex-row items-center gap-2.5 rounded-tile bg-surface py-1 pl-3 pr-1">
+        <EyeOff size={16} color={muted} strokeWidth={2.5} />
+        <Text className="flex-1 py-2 font-sans text-meta text-ink-2">
+          Bedtime plan hidden until {hiding.hiddenUntil}
+        </Text>
+        {hiding.show && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Show the bedtime plan"
+            disabled={hiding.busy}
+            hitSlop={4}
+            onPress={() => void hiding.show?.()}
+            className={`h-9 justify-center rounded-[10px] bg-raised px-3 active:opacity-80 ${hiding.busy ? 'opacity-60' : ''}`}
+          >
+            <Text className="font-semibold text-label text-ink">Show</Text>
+          </Pressable>
+        )}
+      </View>
+      {hiding.error && <StatusMessage tone="danger">{hiding.error}</StatusMessage>}
+    </View>
+  );
+}
+
+export function WindDownBanner({ text }: { text: string }) {
+  const color = useTokenColor('--on-sleep');
+  return (
+    <View accessibilityRole="text" className="flex-row items-center gap-3 rounded-card bg-sleep-soft px-4 py-3">
+      <BedDouble size={20} color={color} strokeWidth={2.75} />
+      <Text className="flex-1 font-semibold text-body text-on-sleep">{text}</Text>
+    </View>
   );
 }

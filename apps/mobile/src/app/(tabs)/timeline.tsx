@@ -29,6 +29,7 @@ import {
   useDayRhythm,
   useNow,
   useBedtimePlan,
+  useBedtimePlanHiding,
   usePrediction,
   useRollingComparison,
   useTimelineMarkers,
@@ -44,6 +45,7 @@ import { PageSpinner } from '@/components/page-spinner';
 import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { PlusBadge, PlusDialog } from '@/components/plus';
+import { useCanLog } from '@/lib/use-can-log';
 import { BedtimePlanLine } from '@/features/bedtime-plan';
 import { PredictionLine } from '@/features/home-overview';
 import { DayComparisonCard } from '@/features/timeline/day-comparison';
@@ -100,6 +102,8 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
   const prediction = usePrediction(client, config.billingEnabled, baby, family, now);
   const showsToday = model.view === 'day' && dayKey === todayKey;
   const plan = useBedtimePlan(client, config.billingEnabled, baby, family, now, showsToday);
+  const logging = useCanLog();
+  const planHiding = useBedtimePlanHiding(client, config.billingEnabled, baby, family, plan, now, logging);
   const planView = showsToday ? bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name }) : null;
   const planned =
     model.view === 'day' && showsToday ? bedtimePlanBlocks(plan, model.day.window, now, baby.timezone) : [];
@@ -281,7 +285,7 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
           <>
             {!comparing && <SummaryStrip items={daySummaryStrip(model.day.summary)} />}
             {predictionLine && <PredictionLine text={predictionLine} plus={config.billingEnabled} />}
-            {planView && <BedtimePlanLine view={planView} plus={config.billingEnabled} />}
+            {planView && <BedtimePlanLine view={planView} hiding={planHiding} plus={config.billingEnabled} />}
             {comparing ? (
               <ComparedTimelines
                 lanes={lanes}

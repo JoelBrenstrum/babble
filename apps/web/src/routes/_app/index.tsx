@@ -1,6 +1,14 @@
 import { babySettingsQuery, eventsSinceQuery, latestEventsQuery, runningEventsQuery, familyAuthors } from '@babble/api';
-import { useBedtimePlan, useNow, usePrediction, useUnits } from '@babble/api/react';
-import { bedtimePlanView, feedDueFor, feedDueText, homeWindow, predictionText, summariseDay } from '@babble/domain';
+import { useBedtimePlan, useBedtimePlanHiding, useNow, usePrediction, useUnits } from '@babble/api/react';
+import {
+  bedtimePlanView,
+  feedDueFor,
+  feedDueText,
+  homeWindow,
+  predictionText,
+  summariseDay,
+  windDownText,
+} from '@babble/domain';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { RunningCard } from '#/features/events/running-card';
@@ -22,6 +30,7 @@ function HomePage() {
   const install = useInstall();
   const prediction = usePrediction(babble.client, babble.config.billingEnabled, baby, family, now);
   const plan = useBedtimePlan(babble.client, babble.config.billingEnabled, baby, family, now);
+  const planHiding = useBedtimePlanHiding(babble.client, babble.config.billingEnabled, baby, family, plan, now, canLog);
   const due = feedDueFor(latest.data ?? [], running.data ?? [], settings, now, baby.timezone);
 
   return (
@@ -36,6 +45,8 @@ function HomePage() {
         prediction={predictionText(prediction, now, baby.timezone)}
         predictionPlus={babble.config.billingEnabled}
         bedtimePlan={bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name })}
+        planHiding={planHiding}
+        windDown={windDownText(plan, now, baby.timezone)}
         summary={recent.data ? summariseDay(recent.data, dayToNow) : null}
         canLog={canLog}
         renderRunning={(event) => (

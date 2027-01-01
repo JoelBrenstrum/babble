@@ -1,9 +1,9 @@
 import { sampleBedtimePlanView, type BedtimePlanSample } from '@babble/api/fixtures';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FixtureRouter } from '#/fixtures/router';
-import { BedtimePlanLine, BedtimePlanSummary } from './bedtime-plan';
+import { BedtimePlanHidden, BedtimePlanLine, BedtimePlanSummary } from './bedtime-plan';
 
 function renderSummary(sample: BedtimePlanSample, plus = false) {
   render(
@@ -31,7 +31,7 @@ const steps = (container: HTMLElement) =>
 describe('BedtimePlanSummary', () => {
   it('shows the next step and the rest of the day', async () => {
     const summary = await renderSummary('onTrack');
-    expect(summary).toHaveTextContent('Nap by 3:20 pm');
+    expect(summary).toHaveTextContent('Nap around 3:20 pm');
     expect(summary).toHaveTextContent('up 4:05 · nap 5:40 · up 6:25 · bed 8:00');
     expect(summary).not.toHaveTextContent('Plus');
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -46,13 +46,15 @@ describe('BedtimePlanSummary', () => {
     const sheet = screen.getByRole('dialog', { name: 'Bedtime plan' });
     expect(within(sheet).getByRole('heading', { name: 'Aim for these times' })).toBeInTheDocument();
     expect(steps(sheet)).toEqual([
-      'Asleep for a napin 20m3:20 pmStart settling now',
+      'Asleep for a napin 20m3:20 pm',
       'Up from the nap4:05 pm',
       'Asleep for a nap5:40 pm',
       'Up from the nap6:25 pm',
       'Asleep for the night8:00 pm',
     ]);
-    expect(sheet).toHaveTextContent('1h 35m wake windows and 45m naps, the usual over the last 7 days.');
+    expect(sheet).toHaveTextContent(
+      'A guide, not a rule. Based on 1h 35m wake windows and 45m naps, the usual over the last 7 days, and it moves as the day does.',
+    );
 
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -68,28 +70,28 @@ describe('BedtimePlanSummary', () => {
   it('links the bedtime in the sheet to Settings', async () => {
     await userEvent.click(await renderSummary('onTrack'));
     const link = within(screen.getByRole('dialog', { name: 'Bedtime plan' })).getByRole('link', {
-      name: /Bedtime tonight\s*8:00 pm\s*Change/,
+      name: /Bedtime tonight\s*8:00 pm\s*7:30–8:30 pm is fine too\s*Change/,
     });
     expect(link).toHaveAttribute('href', '/settings');
   });
 
-  it('says what can still be done when a nap is overdue', async () => {
+  it('moves the day along when a nap is late', async () => {
     const summary = await renderSummary('napOverdue');
-    expect(summary).toHaveTextContent('Nap overdue · aim was 3:20 pm');
-    expect(summary).toHaveTextContent('A 30m nap still has Olivia up by 4:05 pm');
+    expect(summary).toHaveTextContent('Ready for a nap · usual time was 3:20 pm');
+    expect(summary).toHaveTextContent('up 4:20 · nap 5:55 · up 6:40 · bed 8:15');
     expect(summary).toHaveClass('bg-caution-soft');
 
     await userEvent.click(summary);
     expect(steps(screen.getByRole('dialog', { name: 'Bedtime plan' }))[0]).toBe(
-      'Asleep for a nap15m past3:20 pmA 30m nap still has Olivia up by 4:05 pm',
+      'Asleep for a nap15m past3:20 pmLater than usual, so the rest of the day has moved along',
     );
   });
 
-  it('shows the running nap above the time to be up by', async () => {
+  it('shows the running nap above the likely wake-up', async () => {
     await userEvent.click(await renderSummary('napRunning'));
     expect(steps(screen.getByRole('dialog', { name: 'Bedtime plan' })).slice(0, 2)).toEqual([
       'Napping now29mSince 3:18 pm',
-      'Up from the napin 18m4:05 pmWake Olivia if still asleep',
+      'Likely awakein 18m4:05 pmSleeping until 4:35 pm still fits bedtime by 8:30 pm',
     ]);
   });
 
@@ -105,21 +107,49 @@ describe('BedtimePlanSummary', () => {
 
 describe('BedtimePlanLine', () => {
   it('sums up the plan in one line', async () => {
-    expect(await renderLine('onTrack')).toHaveTextContent('Planned nap by 3:20 pm, then bed by 8:00 pm');
+    expect(await renderLine('onTrack')).toHaveTextContent('Planned nap around 3:20 pm, then bed around 8:00 pm');
   });
 
   it('counts the naps on a long morning', async () => {
-    expect(await renderLine('morning')).toHaveTextContent('Planned 5 naps, then bed by 8:00 pm');
+    expect(await renderLine('morning')).toHaveTextContent('Planned 5 naps, then bed around 8:00 pm');
   });
 
   it('turns to caution when a nap is overdue', async () => {
     const line = await renderLine('napOverdue');
-    expect(line).toHaveTextContent('Nap overdue aim was 3:20 pm · bed still 8:00 pm');
+    expect(line).toHaveTextContent('Ready for a nap usual time was 3:20 pm · bed around 8:15 pm');
     expect(line).toHaveClass('bg-caution-soft');
   });
 
   it('opens the same sheet', async () => {
     await userEvent.click(await renderLine('onTrack'));
     expect(steps(screen.getByRole('dialog', { name: 'Bedtime plan' }))).toHaveLength(5);
+  });
+});
+
+describe('hiding the plan', () => {
+  const hiding = { hide: vi.fn(async () => true), show: null, hiddenUntil: null, busy: false, error: null };
+
+  it('offers to hide the plan from the sheet', async () => {
+    render(
+      <FixtureRouter>
+        <BedtimePlanSummary view={sampleBedtimePlanView('onTrack')} hiding={hiding} />
+      </FixtureRouter>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^Bedtime plan: / }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide until tomorrow' }));
+    expect(hiding.hide).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the choice out for people who only view', async () => {
+    await userEvent.click(await renderSummary('onTrack'));
+    expect(screen.queryByRole('button', { name: /^Hide until/ })).toBeNull();
+  });
+
+  it('can bring a hidden plan back', async () => {
+    const show = vi.fn(async () => true);
+    render(<BedtimePlanHidden hiding={{ ...hiding, hide: null, show, hiddenUntil: '7:00 am' }} />);
+    expect(screen.getByText('Bedtime plan hidden until 7:00 am')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the bedtime plan' }));
+    expect(show).toHaveBeenCalledOnce();
   });
 });

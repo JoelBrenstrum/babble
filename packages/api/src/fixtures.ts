@@ -8,7 +8,8 @@ import {
   localInstant,
   shiftDay,
   statsReport,
-  stepsBackFromBedtime,
+  planDay,
+  planMorning,
   summariseDay,
   summariseWeek,
   type BabyEvent,
@@ -352,36 +353,51 @@ const planInstant = (time: string) => `2026-12-14T${time}:00.000Z`;
 
 interface PlanSample {
   now: string;
+  wokeAt?: string;
   napStartedAt?: string;
+  usualWake?: string;
   wakeWindowMinutes?: number;
   learned?: boolean;
 }
 
 const BEDTIME_PLAN_SAMPLES = {
-  onTrack: { now: '15:00' },
-  napOverdue: { now: '15:35' },
+  onTrack: { now: '15:00', wokeAt: '13:45' },
+  napOverdue: { now: '15:35', wokeAt: '13:45' },
   napRunning: { now: '15:47', napStartedAt: '15:18' },
-  lastWakeWindow: { now: '18:50' },
-  morning: { now: '08:05' },
+  lateNap: { now: '16:45', wokeAt: '16:40' },
+  offTarget: { now: '19:15', napStartedAt: '18:45' },
+  lastWakeWindow: { now: '18:50', wokeAt: '18:25' },
+  morning: { now: '08:05', wokeAt: '06:45' },
+  overnight: { now: '03:00', usualWake: '06:45' },
   typical: { now: '14:50', wakeWindowMinutes: 105, learned: false },
 } satisfies Record<string, PlanSample>;
 
 export type BedtimePlanSample = keyof typeof BEDTIME_PLAN_SAMPLES;
 
 export function sampleBedtimePlanView(sample: BedtimePlanSample): BedtimePlanView {
-  const { now, napStartedAt, wakeWindowMinutes = 95, learned = true }: PlanSample = BEDTIME_PLAN_SAMPLES[sample];
-  const usual = { wakeWindowMs: wakeWindowMinutes * PLAN_MINUTE_MS, napMs: 45 * PLAN_MINUTE_MS };
-  const bedtime = planInstant('20:00');
-  const nowMs = Date.parse(planInstant(now));
-  const steps = stepsBackFromBedtime({
-    bedtimeMs: Date.parse(bedtime),
-    nowMs,
-    asleep: napStartedAt !== undefined,
-    ...usual,
-  });
-  return bedtimePlanView(
-    { ...usual, learned, bedtime, napStartedAt: napStartedAt ? planInstant(napStartedAt) : null, steps },
-    new Date(nowMs),
-    { timeZone: 'UTC', name: sampleBaby.name },
-  )!;
+  const {
+    now,
+    wokeAt,
+    napStartedAt,
+    usualWake,
+    wakeWindowMinutes = 95,
+    learned = true,
+  }: PlanSample = BEDTIME_PLAN_SAMPLES[sample];
+  const napMs = 45 * PLAN_MINUTE_MS;
+  const usual = {
+    wakeWindowMs: wakeWindowMinutes * PLAN_MINUTE_MS,
+    napMs,
+    napLengths: learned ? [napMs, napMs, napMs] : [],
+    learned,
+  };
+  const at = (time: string) => Date.parse(planInstant(time));
+  const state = napStartedAt
+    ? { kind: 'asleep' as const, since: at(napStartedAt) }
+    : wokeAt
+      ? { kind: 'awake' as const, since: at(wokeAt) }
+      : null;
+  const plan = usualWake
+    ? planMorning(at(usualWake), at(now), at('20:00'), usual)
+    : planDay(state, at(now), at('20:00'), usual);
+  return bedtimePlanView(plan, new Date(at(now)), { timeZone: 'UTC', name: sampleBaby.name })!;
 }

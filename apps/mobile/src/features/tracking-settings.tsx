@@ -122,8 +122,25 @@ export function BabyTrackingSettings({
             ]}
           />
           <Text className="font-sans text-meta text-ink-2">
-            Shows the nap and wake times to aim for on Home, Sleep and Timeline, worked back from when night starts.
+            Tracks the day against bedtime, which is when night starts, and suggests nap and wake times on Home, Sleep
+            and Timeline.
           </Text>
+          {settings.bedtime_plan_enabled && (
+            <View className="mt-2 gap-1">
+              <Stepper
+                label="Wind down before bed"
+                unit="min"
+                step={5}
+                min={0}
+                max={120}
+                value={settings.wind_down_minutes}
+                onChange={(value) => value !== null && save({ wind_down_minutes: value })}
+              />
+              <Text className="font-sans text-meta text-ink-2">
+                Home shows a reminder this long before bedtime. Set it to 0 for no reminder.
+              </Text>
+            </View>
+          )}
         </View>
       )}
       {error && <StatusMessage tone="danger">{error}</StatusMessage>}

@@ -14,7 +14,10 @@ export type FamilySettingsRow = PublicSchema['Tables']['family_settings']['Row']
 export type FamilySettings = Omit<FamilySettingsRow, 'family_id' | 'updated_at'>;
 export type BabySettingsRow = PublicSchema['Tables']['baby_settings']['Row'];
 export type BabySettings = BabySettingsRow & FamilySettings;
-export type BabySettingsUpdate = Omit<PublicSchema['Tables']['baby_settings']['Update'], 'baby_id' | 'updated_at'>;
+export type BabySettingsUpdate = Omit<
+  PublicSchema['Tables']['baby_settings']['Update'],
+  'baby_id' | 'updated_at' | 'bedtime_plan_hidden_until'
+>;
 
 export interface Family extends FamilyRow {
   members: FamilyMemberRow[];

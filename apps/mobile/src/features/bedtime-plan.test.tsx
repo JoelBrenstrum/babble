@@ -1,7 +1,7 @@
 import { sampleBedtimePlanView, type BedtimePlanSample } from '@babble/api/fixtures';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { BedtimePlanLine, BedtimePlanSummary } from './bedtime-plan';
+import { BedtimePlanHidden, BedtimePlanLine, BedtimePlanSummary, WindDownBanner } from './bedtime-plan';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 
@@ -23,7 +23,7 @@ beforeEach(() => jest.mocked(router.push).mockClear());
 describe('BedtimePlanSummary', () => {
   it('shows the next step and the rest of the day', async () => {
     await renderSummary('onTrack');
-    expect(screen.getByText('Nap by 3:20 pm')).toBeTruthy();
+    expect(screen.getByText('Nap around 3:20 pm')).toBeTruthy();
     expect(screen.getByText('up 4:05 · nap 5:40 · up 6:25 · bed 8:00')).toBeTruthy();
     expect(screen.queryByText('Plus')).toBeNull();
     expect(screen.queryByText('Aim for these times')).toBeNull();
@@ -40,7 +40,11 @@ describe('BedtimePlanSummary', () => {
     expect(screen.getByText('Aim for these times')).toBeTruthy();
     expect(stepCount()).toBe(5);
     expect(screen.getByText('in 20m')).toBeTruthy();
-    expect(screen.getByText('1h 35m wake windows and 45m naps, the usual over the last 7 days.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'A guide, not a rule. Based on 1h 35m wake windows and 45m naps, the usual over the last 7 days, and it moves as the day does.',
+      ),
+    ).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText('Aim for these times')).toBeNull();
@@ -61,22 +65,22 @@ describe('BedtimePlanSummary', () => {
     expect(screen.queryByText('Aim for these times')).toBeNull();
   });
 
-  it('says what can still be done when a nap is overdue', async () => {
+  it('moves the day along when a nap is late', async () => {
     await renderSummary('napOverdue');
-    expect(screen.getByText('Nap overdue · aim was 3:20 pm')).toBeTruthy();
-    expect(screen.getByText('A 30m nap still has Olivia up by 4:05 pm')).toBeTruthy();
+    expect(screen.getByText('Ready for a nap · usual time was 3:20 pm')).toBeTruthy();
+    expect(screen.getByText('up 4:20 · nap 5:55 · up 6:40 · bed 8:15')).toBeTruthy();
 
     await openPlan();
     expect(screen.getByText('15m past')).toBeTruthy();
-    expect(screen.getAllByText('A 30m nap still has Olivia up by 4:05 pm')).toHaveLength(2);
+    expect(screen.getByText('Later than usual, so the rest of the day has moved along')).toBeTruthy();
   });
 
-  it('shows the running nap above the time to be up by', async () => {
+  it('shows the running nap above the likely wake-up', async () => {
     await renderSummary('napRunning');
     await openPlan();
     expect(screen.getByText('Napping now')).toBeTruthy();
     expect(screen.getByText('Since 3:18 pm')).toBeTruthy();
-    expect(screen.getByText('Wake Olivia if still asleep')).toBeTruthy();
+    expect(screen.getByText('Sleeping until 4:35 pm still fits bedtime by 8:30 pm')).toBeTruthy();
   });
 
   it('explains when the times are typical for the age', async () => {
@@ -93,12 +97,12 @@ describe('BedtimePlanSummary', () => {
 describe('BedtimePlanLine', () => {
   it('sums up the plan in one line', async () => {
     await renderLine('onTrack');
-    expect(screen.getByText('Planned nap by 3:20 pm, then bed by 8:00 pm')).toBeTruthy();
+    expect(screen.getByText('Planned nap around 3:20 pm, then bed around 8:00 pm')).toBeTruthy();
   });
 
   it('says when a nap is overdue', async () => {
     await renderLine('napOverdue');
-    expect(screen.getByText('Nap overdue aim was 3:20 pm · bed still 8:00 pm')).toBeTruthy();
+    expect(screen.getByText('Ready for a nap usual time was 3:20 pm · bed around 8:15 pm')).toBeTruthy();
   });
 
   it('opens the same sheet', async () => {
@@ -106,5 +110,30 @@ describe('BedtimePlanLine', () => {
     await openPlan();
     expect(screen.getByText('Aim for these times')).toBeTruthy();
     expect(stepCount()).toBe(11);
+  });
+});
+
+describe('hiding the plan', () => {
+  const hiding = { hide: jest.fn(async () => true), show: null, hiddenUntil: null, busy: false, error: null };
+
+  it('offers to hide the plan from the sheet', async () => {
+    await render(<BedtimePlanSummary view={sampleBedtimePlanView('onTrack')} hiding={hiding} />);
+    await openPlan();
+    await fireEvent.press(screen.getByRole('button', { name: 'Hide until tomorrow' }));
+    expect(hiding.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('can bring a hidden plan back', async () => {
+    const show = jest.fn(async () => true);
+    await render(<BedtimePlanHidden hiding={{ ...hiding, hide: null, show, hiddenUntil: '7:00 am' }} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Show the bedtime plan' }));
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WindDownBanner', () => {
+  it('shows the reminder', async () => {
+    await render(<WindDownBanner text="Time to wind down · bed around 8:00 pm" />);
+    expect(screen.getByText('Time to wind down · bed around 8:00 pm')).toBeTruthy();
   });
 });

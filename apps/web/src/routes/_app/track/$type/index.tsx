@@ -11,11 +11,11 @@ import { SectionSpinner } from '#/components/ui/spinner';
 import { TrackerIcon } from '#/components/ui/tracker-icon';
 import { EventRow } from '#/features/events/event-row';
 import { MergeSessionsRow } from '#/features/events/merge-sessions';
-import { BedtimePlanSummary } from '#/features/bedtime-plan';
+import { BedtimePlanHidden, BedtimePlanSummary } from '#/features/bedtime-plan';
 import { SummaryStrip } from '#/features/timeline/totals';
 import { defaultListFilter, trackerListQueries, type ListFilter } from '#/features/track/list-queries';
 import { bedtimePlanView, isEventType, trackerFor } from '@babble/domain';
-import { useBedtimePlan, useNow, useUnits } from '@babble/api/react';
+import { useBedtimePlan, useBedtimePlanHiding, useNow, useUnits } from '@babble/api/react';
 
 export const Route = createFileRoute('/_app/track/$type/')({
   validateSearch: (search: Record<string, unknown>): { filter?: ListFilter } => ({
@@ -50,6 +50,7 @@ function TrackerList() {
   const settings = useQuery(babySettingsQuery(babble.client, baby.id)).data;
   const merges = canLog ? mergeableSessions(events.data ?? []) : null;
   const plan = useBedtimePlan(babble.client, babble.config.billingEnabled, baby, family, now, eventType === 'sleep');
+  const planHiding = useBedtimePlanHiding(babble.client, babble.config.billingEnabled, baby, family, plan, now, canLog);
   const planView = bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name });
   const showStrip = hasStrip(kind);
   const recent = useQuery(queries.recent);
@@ -104,7 +105,8 @@ function TrackerList() {
         </div>
       )}
 
-      {planView && <BedtimePlanSummary view={planView} plus={babble.config.billingEnabled} />}
+      {eventType === 'sleep' && <BedtimePlanHidden hiding={planHiding} />}
+      {planView && <BedtimePlanSummary view={planView} hiding={planHiding} plus={babble.config.billingEnabled} />}
 
       {events.isPending && <SectionSpinner />}
       {events.data?.length === 0 && (

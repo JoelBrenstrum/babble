@@ -1,3 +1,4 @@
+import type { BedtimePlanHiding } from '@babble/api/react';
 import type { BabyRow } from '@babble/api';
 import {
   formatDuration,
@@ -13,7 +14,7 @@ import { AlarmClock, Moon, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Card } from '#/components/ui/card';
 import { TrackerIcon } from '#/components/ui/tracker-icon';
-import { BedtimePlanSummary } from '#/features/bedtime-plan';
+import { BedtimePlanSummary, WindDownBanner } from '#/features/bedtime-plan';
 import { PlusBadge } from '#/features/plus-dialog';
 import { cn } from '#/lib/cn';
 
@@ -29,6 +30,8 @@ export interface HomeOverviewProps {
   prediction?: string | null;
   predictionPlus?: boolean;
   bedtimePlan?: BedtimePlanView | null;
+  planHiding?: BedtimePlanHiding;
+  windDown?: string | null;
   canLog?: boolean;
 }
 
@@ -44,6 +47,8 @@ export function HomeOverview({
   prediction = null,
   predictionPlus = false,
   bedtimePlan = null,
+  planHiding,
+  windDown = null,
   canLog = true,
 }: HomeOverviewProps) {
   return (
@@ -69,6 +74,8 @@ export function HomeOverview({
           {feedDue.text}
         </p>
       )}
+
+      {windDown && <WindDownBanner text={windDown} />}
 
       {prediction && <PredictionLine text={prediction} plus={predictionPlus} />}
 
@@ -124,7 +131,7 @@ export function HomeOverview({
               </div>
               {tracker.key === 'sleep' && bedtimePlan && (
                 <div className="pr-3 pb-3 pl-4 sm:pl-[72px]">
-                  <BedtimePlanSummary view={bedtimePlan} plus={predictionPlus} />
+                  <BedtimePlanSummary view={bedtimePlan} plus={predictionPlus} hiding={planHiding} />
                 </div>
               )}
             </div>

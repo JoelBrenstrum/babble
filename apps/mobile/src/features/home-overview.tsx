@@ -1,3 +1,4 @@
+import type { BedtimePlanHiding } from '@babble/api/react';
 import type { BabyChoice, BabyRow, Family } from '@babble/api';
 import {
   formatDuration,
@@ -16,7 +17,7 @@ import { BabyHeader } from '@/components/baby-header';
 import { Card } from '@/components/card';
 import { TrackerIcon } from '@/components/tracker-icon';
 import { PlusBadge } from '@/components/plus';
-import { BedtimePlanSummary } from '@/features/bedtime-plan';
+import { BedtimePlanSummary, WindDownBanner } from '@/features/bedtime-plan';
 import { useTokenColor } from '@/lib/theme';
 
 export function HomeOverview({
@@ -34,6 +35,8 @@ export function HomeOverview({
   prediction = null,
   predictionPlus = false,
   bedtimePlan = null,
+  planHiding,
+  windDown = null,
   addBabyLocked = false,
   canLog = true,
   canAddBaby = true,
@@ -52,6 +55,8 @@ export function HomeOverview({
   prediction?: string | null;
   predictionPlus?: boolean;
   bedtimePlan?: BedtimePlanView | null;
+  planHiding?: BedtimePlanHiding;
+  windDown?: string | null;
   addBabyLocked?: boolean;
   canLog?: boolean;
   canAddBaby?: boolean;
@@ -84,6 +89,8 @@ export function HomeOverview({
           </Text>
         </View>
       )}
+      {windDown && <WindDownBanner text={windDown} />}
+
       {prediction && <PredictionLine text={prediction} plus={predictionPlus} />}
       <Card className="flex-row">
         {[
@@ -135,7 +142,7 @@ export function HomeOverview({
               </View>
               {tracker.key === 'sleep' && bedtimePlan && (
                 <View className="pb-3 pl-4 pr-3">
-                  <BedtimePlanSummary view={bedtimePlan} plus={predictionPlus} />
+                  <BedtimePlanSummary view={bedtimePlan} plus={predictionPlus} hiding={planHiding} />
                 </View>
               )}
             </View>

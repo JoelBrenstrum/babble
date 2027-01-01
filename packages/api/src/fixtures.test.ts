@@ -53,12 +53,17 @@ describe('sample bedtime plans', () => {
   };
 
   it('covers each state of the plan', () => {
-    expect(summary('onTrack')).toBe('Nap by 3:20 pm / up 4:05 · nap 5:40 · up 6:25 · bed 8:00');
-    expect(summary('napOverdue')).toBe('Nap overdue · aim was 3:20 pm / A 30m nap still has Olivia up by 4:05 pm');
-    expect(summary('napRunning')).toBe('Up by 4:05 pm / nap 5:40 · up 6:25 · bed 8:00');
-    expect(summary('lastWakeWindow')).toBe('Bed by 8:00 pm / Last stretch · 1h 10m to go');
-    expect(summary('morning')).toBe('Nap by 8:20 am / 9 more steps, then bed 8:00 pm');
-    expect(summary('typical')).toBe('Nap by 3:00 pm / Typical for this age · bed 8:00 pm');
+    expect(summary('onTrack')).toBe('Nap around 3:20 pm / up 4:05 · nap 5:40 · up 6:25 · bed 8:00');
+    expect(summary('napOverdue')).toBe(
+      'Ready for a nap · usual time was 3:20 pm / up 4:20 · nap 5:55 · up 6:40 · bed 8:15',
+    );
+    expect(summary('napRunning')).toBe('Likely awake around 4:05 pm / nap 5:40 · up 6:25 · bed 8:00');
+    expect(summary('lateNap')).toBe('Nap around 6:15 pm / Keeps bedtime near 8:15 pm, not 8:35 pm');
+    expect(summary('offTarget')).toContain('Bedtime looks later');
+    expect(summary('overnight')).toBe('Up around 6:45 am / 6:15–7:15 am suits bedtime around 8:00 pm');
+    expect(summary('lastWakeWindow')).toBe('Bed around 8:00 pm / Last stretch · 1h 10m to go');
+    expect(summary('morning')).toBe('Nap around 8:20 am / 9 more steps, then bed 8:00 pm');
+    expect(summary('typical')).toBe('Nap around 3:00 pm / Typical for this age · bed 8:00 pm');
   });
 
   it('has eleven steps in the morning and a running nap row while napping', () => {

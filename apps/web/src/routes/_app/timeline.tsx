@@ -18,6 +18,7 @@ import {
 import { familyHasFeature } from '@babble/config';
 import {
   useBedtimePlan,
+  useBedtimePlanHiding,
   useDayComparison,
   useDayRhythm,
   useNow,
@@ -61,7 +62,7 @@ export const Route = createFileRoute('/_app/timeline')({
 });
 
 function TimelinePage() {
-  const { babble, baby, family } = Route.useRouteContext();
+  const { babble, baby, family, canLog } = Route.useRouteContext();
   const { view = 'day', date, compare, show } = Route.useSearch();
   const lanes = shownLanes(show);
   const navigate = useNavigate({ from: Route.fullPath });
@@ -82,6 +83,7 @@ function TimelinePage() {
   const step = TIMELINE_SPAN[view];
   const showsToday = view === 'day' && range.dayKey === range.todayKey;
   const plan = useBedtimePlan(babble.client, babble.config.billingEnabled, baby, family, now, showsToday);
+  const planHiding = useBedtimePlanHiding(babble.client, babble.config.billingEnabled, baby, family, plan, now, canLog);
   const planView = showsToday ? bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name }) : null;
   const planned =
     showsToday && model?.view === 'day' ? bedtimePlanBlocks(plan, model.day.window, now, baby.timezone) : [];
@@ -242,7 +244,7 @@ function TimelinePage() {
           before={
             <>
               {predictionLine && <PredictionLine text={predictionLine} plus={plus} />}
-              {planView && <BedtimePlanLine view={planView} plus={plus} />}
+              {planView && <BedtimePlanLine view={planView} hiding={planHiding} plus={plus} />}
             </>
           }
           after={

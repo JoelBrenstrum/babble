@@ -1,9 +1,11 @@
+import type { BedtimePlanHiding } from '@babble/api/react';
 import type { BedtimePlanRow, BedtimePlanView, BedtimeRowKind } from '@babble/domain';
 import { Link } from '@tanstack/react-router';
 import {
   BedDouble,
   ChartNoAxesColumn,
   ChevronRight,
+  EyeOff,
   Hourglass,
   Info,
   Moon,
@@ -13,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DetailSheet, DetailSheetLabel } from '#/components/ui/detail-sheet';
+import { StatusMessage } from '#/components/ui/status';
 import { PlusBadge } from '#/features/plus-dialog';
 import { cn } from '#/lib/cn';
 
@@ -86,7 +89,17 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
   );
 }
 
-function BedtimePlanSheet({ view, plus, onClose }: { view: BedtimePlanView; plus: boolean; onClose: () => void }) {
+function BedtimePlanSheet({
+  view,
+  plus,
+  hiding,
+  onClose,
+}: {
+  view: BedtimePlanView;
+  plus: boolean;
+  hiding?: BedtimePlanHiding;
+  onClose: () => void;
+}) {
   const BasisIcon = view.typical ? Info : ChartNoAxesColumn;
   return (
     <DetailSheet title="Bedtime plan" badge={plus && <PlusBadge />} onClose={onClose}>
@@ -99,14 +112,23 @@ function BedtimePlanSheet({ view, plus, onClose }: { view: BedtimePlanView; plus
           <BedDouble aria-hidden className="size-5" strokeWidth={2.5} />
         </span>
         <span className="flex flex-1 flex-col">
-          <span className="text-meta text-ink-2">Bedtime tonight</span>
+          <span className="text-meta text-ink-2">{view.night ? 'Bedtime tomorrow' : 'Bedtime tonight'}</span>
           <span className="tabular text-heading font-bold">{view.bedtime}</span>
+          <span className="tabular text-meta text-ink-2">{view.bedtimeRange}</span>
         </span>
         <span className="flex h-9 items-center gap-1.5 rounded-[10px] bg-raised px-3 text-label font-semibold">
           <Pencil aria-hidden className="size-3.5" strokeWidth={2.5} />
           Change
         </span>
       </Link>
+      <p
+        className={cn(
+          'tabular rounded-tile px-3 py-2.5 text-body font-semibold',
+          view.outlook.offTarget ? 'bg-caution-soft text-on-caution' : 'bg-sleep-soft text-on-sleep',
+        )}
+      >
+        {view.outlook.text}
+      </p>
       <DetailSheetLabel>Aim for these times</DetailSheetLabel>
       <ol aria-label="Steps to bedtime" className="flex flex-col gap-0.5">
         {view.rows.map((row) => (
@@ -122,6 +144,18 @@ function BedtimePlanSheet({ view, plus, onClose }: { view: BedtimePlanView; plus
         <BasisIcon aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={2.5} />
         <span>{view.basis}</span>
       </p>
+      {hiding?.hide && (
+        <button
+          type="button"
+          disabled={hiding.busy}
+          onClick={() => void hiding.hide?.()}
+          className="flex h-tap shrink-0 items-center justify-center gap-2 rounded-button bg-surface text-label font-semibold hover:bg-bg disabled:opacity-60"
+        >
+          <EyeOff aria-hidden className="size-4" strokeWidth={2.5} />
+          {view.night ? 'Hide until morning' : 'Hide until tomorrow'}
+        </button>
+      )}
+      {hiding?.error && <StatusMessage tone="danger">{hiding.error}</StatusMessage>}
     </DetailSheet>
   );
 }
@@ -129,6 +163,7 @@ function BedtimePlanSheet({ view, plus, onClose }: { view: BedtimePlanView; plus
 function PlanButton({
   view,
   plus,
+  hiding,
   label,
   late,
   className,
@@ -136,6 +171,7 @@ function PlanButton({
 }: {
   view: BedtimePlanView;
   plus: boolean;
+  hiding?: BedtimePlanHiding;
   label: string;
   late: boolean;
   className: string;
@@ -158,18 +194,27 @@ function PlanButton({
         {children}
         <ChevronRight aria-hidden className="size-[18px] shrink-0" strokeWidth={2.5} />
       </button>
-      {open && <BedtimePlanSheet view={view} plus={plus} onClose={() => setOpen(false)} />}
+      {open && <BedtimePlanSheet view={view} plus={plus} hiding={hiding} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-export function BedtimePlanSummary({ view, plus = false }: { view: BedtimePlanView; plus?: boolean }) {
+export function BedtimePlanSummary({
+  view,
+  plus = false,
+  hiding,
+}: {
+  view: BedtimePlanView;
+  plus?: boolean;
+  hiding?: BedtimePlanHiding;
+}) {
   const { summary } = view;
   const Icon = summary.late ? Hourglass : KIND_ICONS[summary.kind];
   return (
     <PlanButton
       view={view}
       plus={plus}
+      hiding={hiding}
       label={`Bedtime plan: ${summary.title}`}
       late={summary.late}
       className="gap-2.5 rounded-tile py-2 pr-1 pl-3"
@@ -187,12 +232,21 @@ export function BedtimePlanSummary({ view, plus = false }: { view: BedtimePlanVi
   );
 }
 
-export function BedtimePlanLine({ view, plus = false }: { view: BedtimePlanView; plus?: boolean }) {
+export function BedtimePlanLine({
+  view,
+  plus = false,
+  hiding,
+}: {
+  view: BedtimePlanView;
+  plus?: boolean;
+  hiding?: BedtimePlanHiding;
+}) {
   const { timeline } = view;
   return (
     <PlanButton
       view={view}
       plus={plus}
+      hiding={hiding}
       label={`Bedtime plan: ${timeline.title} ${timeline.sub}`}
       late={timeline.late}
       className="gap-2.5 rounded-button py-2.5 pr-2.5 pl-3.5"
@@ -209,5 +263,41 @@ export function BedtimePlanLine({ view, plus = false }: { view: BedtimePlanView;
       </span>
       {plus && <PlusBadge />}
     </PlanButton>
+  );
+}
+
+export function BedtimePlanHidden({ hiding }: { hiding: BedtimePlanHiding }) {
+  if (!hiding.hiddenUntil) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="flex items-center gap-2.5 rounded-tile bg-surface py-1 pr-1 pl-3 text-meta text-ink-2">
+        <EyeOff aria-hidden className="size-4 shrink-0" strokeWidth={2.5} />
+        <span className="tabular flex-1 py-2">Bedtime plan hidden until {hiding.hiddenUntil}</span>
+        {hiding.show && (
+          <button
+            type="button"
+            disabled={hiding.busy}
+            aria-label="Show the bedtime plan"
+            onClick={() => void hiding.show?.()}
+            className="h-9 rounded-[10px] bg-raised px-3 text-label font-semibold text-ink hover:bg-bg disabled:opacity-60"
+          >
+            Show
+          </button>
+        )}
+      </p>
+      {hiding.error && <StatusMessage tone="danger">{hiding.error}</StatusMessage>}
+    </div>
+  );
+}
+
+export function WindDownBanner({ text }: { text: string }) {
+  return (
+    <p
+      role="status"
+      className="tabular flex items-center gap-3 rounded-card bg-sleep-soft px-4 py-3 text-body font-semibold text-on-sleep"
+    >
+      <BedDouble aria-hidden className="size-5 shrink-0" strokeWidth={2.75} />
+      {text}
+    </p>
   );
 }
