@@ -11,6 +11,11 @@ export async function signIn(page: Page, email: string) {
   await page.goto(await waitForMagicLink(email, requestedAt));
 }
 
+// Growth percentiles and predictions depend on age, so a fixed birth date would change what the tests see over time.
+function fourWeeksAgo(): string {
+  return new Date(Date.now() - 28 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
 export async function onboard(page: Page) {
   await expect(page.getByRole('heading', { name: 'Set up your family' })).toBeVisible();
   await page.getByLabel('Your name').fill('John');
@@ -19,7 +24,7 @@ export async function onboard(page: Page) {
 
   await expect(page.getByRole('heading', { name: 'Add your baby' })).toBeVisible();
   await page.getByLabel('Name', { exact: true }).fill('Olivia');
-  await page.getByLabel('Birth date').fill('2026-09-26');
+  await page.getByLabel('Birth date').fill(fourWeeksAgo());
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(page.getByRole('heading', { name: "When does Olivia's day start?" })).toBeVisible();
