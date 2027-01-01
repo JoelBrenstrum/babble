@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { AlarmClock, Moon } from 'lucide-react-native';
+import { AccessibilityInfo, Animated } from 'react-native';
 import { NoticeChips, type Notice } from './notice-chips';
 
 const notices: Notice[] = [
@@ -24,5 +25,21 @@ describe('NoticeChips', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Settle in 23m' }));
     expect(screen.queryByText('Next feed due in 42m')).toBeNull();
     expect(screen.getByText('Start settling in 23m')).toBeTruthy();
+  });
+});
+
+describe('NoticeChips entrance', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    ['waits while the motion preference is unknown', () => new Promise<boolean>(() => undefined), 0],
+    ['skips the animation when motion is reduced', () => Promise.resolve(true), 0],
+    ['skips the animation when the preference cannot be read', () => Promise.reject(new Error('unavailable')), 0],
+    ['animates each chip when motion is allowed', () => Promise.resolve(false), notices.length],
+  ])('%s', async (_name, preference, springs) => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockImplementation(preference);
+    const spring = jest.spyOn(Animated, 'spring');
+    await render(<NoticeChips notices={notices} />);
+    expect(spring).toHaveBeenCalledTimes(springs);
   });
 });

@@ -19,7 +19,7 @@ export function RunningDot({ indicator }: { indicator: RunningIndicator }) {
   const [first, second] = indicator.tokens;
   const pulse = useRef(new Animated.Value(0)).current;
   const reduceMotion = useReduceMotion();
-  const animate = indicator.pulsing && !reduceMotion;
+  const animate = indicator.pulsing && reduceMotion === false;
 
   useEffect(() => {
     if (!animate) return;

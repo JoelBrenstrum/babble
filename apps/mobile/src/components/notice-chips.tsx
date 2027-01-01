@@ -30,7 +30,7 @@ export function NoticeChips({ notices }: { notices: readonly Notice[] }) {
   const open = notices.find((notice) => notice.key === openKey);
 
   function toggle(key: string) {
-    if (!reduceMotion) {
+    if (reduceMotion === false) {
       LayoutAnimation.configureNext(LayoutAnimation.create(EXPAND_MS, 'easeInEaseOut', 'opacity'));
     }
     setOpenKey(key === openKey ? null : key);
@@ -41,7 +41,7 @@ export function NoticeChips({ notices }: { notices: readonly Notice[] }) {
     <View className="gap-2">
       <View className="flex-row flex-wrap gap-2">
         {notices.map((notice, index) => (
-          <PopIn key={notice.key} delay={index * STAGGER_MS} disabled={reduceMotion}>
+          <PopIn key={notice.key} delay={index * STAGGER_MS} reduceMotion={reduceMotion}>
             <NoticeChip notice={notice} open={notice === open} onPress={() => toggle(notice.key)} />
           </PopIn>
         ))}
@@ -59,15 +59,24 @@ export function NoticeChips({ notices }: { notices: readonly Notice[] }) {
   );
 }
 
-function PopIn({ delay, disabled, children }: { delay: number; disabled: boolean; children: ReactNode }) {
+function PopIn({
+  delay,
+  reduceMotion,
+  children,
+}: {
+  delay: number;
+  reduceMotion: boolean | null;
+  children: ReactNode;
+}) {
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (disabled) return progress.setValue(1);
+    if (reduceMotion === null) return;
+    if (reduceMotion) return progress.setValue(1);
     const spring = Animated.spring(progress, { toValue: 1, delay, friction: 7, tension: 120, useNativeDriver: true });
     spring.start();
     return () => spring.stop();
-  }, [delay, disabled, progress]);
+  }, [delay, reduceMotion, progress]);
 
   return (
     <Animated.View
