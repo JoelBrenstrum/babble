@@ -66,8 +66,9 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
           {row.tag && (
             <span
               className={cn(
-                'tabular inline-flex h-6 shrink-0 items-center rounded-full bg-raised px-2 text-caption font-bold',
-                accent,
+                'tabular inline-flex h-6 shrink-0 items-center rounded-full px-2 text-caption font-bold',
+                accent ?? 'text-ink-2',
+                accent ? 'bg-raised' : 'bg-surface',
               )}
             >
               {row.tag}
@@ -86,6 +87,26 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
         {row.hint && <span className={cn('text-meta', late ? 'text-on-caution' : 'text-ink-2')}>{row.hint}</span>}
       </span>
     </li>
+  );
+}
+
+function PlanRows({ label, rows }: { label: string; rows: readonly BedtimePlanRow[] }) {
+  return (
+    <ol aria-label={label} className="flex flex-col gap-0.5">
+      {rows.map((row) => (
+        <PlanRow key={`${row.kind} ${row.time}`} row={row} />
+      ))}
+    </ol>
+  );
+}
+
+function PastRows({ past }: { past: NonNullable<BedtimePlanView['past']> }) {
+  return (
+    <>
+      <DetailSheetLabel>{past.title}</DetailSheetLabel>
+      <PlanRows label={past.title} rows={past.rows} />
+      {past.note && <p className="px-3 text-meta text-ink-2">{past.note}</p>}
+    </>
   );
 }
 
@@ -129,12 +150,10 @@ function BedtimePlanSheet({
       >
         {view.outlook.text}
       </p>
+      {view.past && !view.night && <PastRows past={view.past} />}
       <DetailSheetLabel>Aim for these times</DetailSheetLabel>
-      <ol aria-label="Steps to bedtime" className="flex flex-col gap-0.5">
-        {view.rows.map((row) => (
-          <PlanRow key={`${row.kind} ${row.time}`} row={row} />
-        ))}
-      </ol>
+      <PlanRows label="Steps to bedtime" rows={view.rows} />
+      {view.past && view.night && <PastRows past={view.past} />}
       <p
         className={cn(
           'flex items-start gap-2 rounded-tile px-3 py-2.5 text-meta text-ink-2',

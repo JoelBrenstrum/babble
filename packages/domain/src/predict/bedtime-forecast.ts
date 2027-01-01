@@ -2,9 +2,9 @@ import { median } from '../stats/maths';
 import { HOUR_MS, MINUTE_MS } from '../time/constants';
 
 export const BEDTIME_FLEX_MS = 30 * MINUTE_MS;
+export const WINDOW_GIVE = 0.15;
 
 const ROUND_TO_MS = 5 * MINUTE_MS;
-const WINDOW_GIVE = 0.15;
 const SHORTEST_NAP_MS = 20 * MINUTE_MS;
 const MIN_LONGER_NAPS = 2;
 const STALE_AFTER_MS = 3 * HOUR_MS;

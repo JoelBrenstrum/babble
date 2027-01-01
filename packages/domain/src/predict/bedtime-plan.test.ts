@@ -198,6 +198,72 @@ describe('bedtimePlan', () => {
   });
 });
 
+describe('the whole day', () => {
+  const view = (events: BabyEvent[], day: number, time: string) => {
+    const now = new Date(at(day, time));
+    return bedtimePlanView(bedtimePlan(events, now, { timeZone: TZ, night: NIGHT }), now, baby)!;
+  };
+  const rows = (events: BabyEvent[], day: number, time: string) =>
+    view(events, day, time).past?.rows.map((row) =>
+      [row.title, row.time, row.tag, row.hint].filter(Boolean).join(' | '),
+    );
+  const before = days(4);
+
+  it('shows the wake-up and each nap so far beside the ideal', () => {
+    const today = [sleep('a', at(5, '09:05'), at(5, '09:25')), sleep('b', at(5, '11:00'), at(5, '12:00'))];
+    expect(rows([...before, ...today], 5, '12:10')).toEqual([
+      'Woke up | 7:00 am | on time | Ideal 7:00 am',
+      'Nap | 9:05–9:25 am | 15m late | Ideal 8:50–9:35 am · Slept 20m, 25m shorter than ideal',
+      'Nap | 11:00–12:00 pm | 20m early | Ideal 11:20–12:05 pm · Slept 1h 00m, 15m longer than ideal',
+    ]);
+    expect(view([...before, ...today], 5, '12:10').past).toMatchObject({ title: 'The day so far', note: null });
+  });
+
+  it('takes the last wake-up after a broken night', () => {
+    const night = [
+      ...days(3),
+      sleep('n1', at(4, '19:00'), at(5, '02:00')),
+      sleep('n2', at(5, '02:30'), at(5, '06:10')),
+    ];
+    expect(rows(night, 5, '06:20')).toEqual(['Woke up | 6:10 am | 50m early | Ideal 7:00 am']);
+  });
+
+  it('keeps a running nap with the steps ahead, with its ideal start', () => {
+    const running = view([...before, sleep('a', at(5, '09:05'), null)], 5, '09:20');
+    expect(running.past?.rows).toHaveLength(1);
+    expect(running.rows[0]).toMatchObject({ title: 'Napping now', hint: 'Since 9:05 am · Ideal was 8:50 am' });
+  });
+
+  it('counts a nap interrupted for a few minutes once', () => {
+    const today = [sleep('a', at(5, '08:30'), at(5, '08:50')), sleep('b', at(5, '08:58'), at(5, '09:20'))];
+    expect(rows([...before, ...today], 5, '09:30')).toHaveLength(2);
+  });
+
+  it('looks back on the day once the night has started, and on yesterday after midnight', () => {
+    const asleep = [...before.filter((event) => event.id !== 'night-4'), sleep('tonight', at(4, '19:25'), null)];
+    const evening = view(asleep, 4, '22:00').past!;
+    expect(evening.title).toBe('How today went');
+    expect(evening.rows).toHaveLength(6);
+    expect(evening.rows.at(-1)).toMatchObject({ title: 'Asleep for the night', time: '7:25 pm', tag: '25m late' });
+    expect(view(asleep, 5, '02:00').past!.title).toBe('How yesterday went');
+  });
+
+  it('points out a day with more or fewer naps than ideal', () => {
+    const skipped = before.filter((event) => event.id !== 'nap-4-1');
+    const past = view(skipped, 4, '22:00').past!;
+    expect(past.note).toBe('3 naps in all. The ideal day has 4.');
+    expect(past.rows.filter((row) => row.kind === 'nap').map((row) => row.tag)).toEqual([
+      '15m early',
+      '40m early',
+      '50m early',
+    ]);
+  });
+
+  it('has nothing to look back on when no sleep was logged today', () => {
+    expect(view(days(3), 5, '15:00').past).toBeNull();
+  });
+});
+
 describe('planMorning', () => {
   const morning = (usualWake: string, now = '03:00') => planMorning(ms(5, usualWake), ms(5, now), BEDTIME, USUAL);
 

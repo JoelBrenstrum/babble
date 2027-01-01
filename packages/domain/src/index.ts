@@ -185,6 +185,7 @@ export {
   plannedTextShift,
   predictedBesidePlan,
   windDownText,
+  withDay,
   type BedtimePlan,
   type BedtimePlanRow,
   type BedtimePlanView,
