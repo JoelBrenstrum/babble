@@ -1,4 +1,4 @@
-import { clock, eventListQuery, toBabbleError, type BabbleClient } from '@babble/api';
+import { clock, eventListQuery, newEventId, toBabbleError, type BabbleClient } from '@babble/api';
 import { useCustomTitles, useDeleteEvent, useSaveEvent } from '@babble/api/react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -53,6 +53,8 @@ export function EventForm({
   onDone: () => void;
 }) {
   const [draft, setDraft] = useState<EventDraft>(initial);
+  // Kept across retries, so saving again after a timeout updates the entry instead of adding a second one.
+  const [newId] = useState(() => newEventId());
   const [errors, setErrors] = useState<DraftErrors>({});
   const [failure, setFailure] = useState<{ message: string; skipAmounts: boolean } | null>(null);
   const dangerColor = useTokenColor('--danger');
@@ -77,7 +79,7 @@ export function EventForm({
     if (hasErrors(found)) return;
     setFailure(null);
     try {
-      await save.mutateAsync({ draft: target, id: event?.id });
+      await save.mutateAsync({ draft: target, id: event?.id ?? newId });
       onSaved?.(target);
       onDone();
     } catch (caught) {

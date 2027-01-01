@@ -10,6 +10,7 @@ import {
   endChangeError,
   pickedPastTime,
   sessionNoun,
+  stampAction,
   startChangeError,
   suggestedEnd,
   switchChangeError,
@@ -23,6 +24,30 @@ const running = makeEvent('breast_feed', {
   endedAt: null,
   sessionState: 'running',
   segments: [{ side: 'left', startedAt: '2026-10-06T10:00:00Z', endedAt: null }],
+});
+
+describe('stampAction', () => {
+  const tapped = '2026-10-06T10:05:00Z';
+
+  it('adds the tap time, which the action then uses', () => {
+    const action = stampAction(running, { kind: 'pause' }, tapped);
+    expect(action).toEqual({ kind: 'pause', at: tapped });
+    const next = applySessionAction(running, action, NOW);
+    expect(next.type === 'breast_feed' && next.segments[0]!.endedAt).toBe(tapped);
+  });
+
+  it('never goes back past what is already recorded', () => {
+    expect(stampAction(running, { kind: 'end' }, '2026-10-06T09:59:59Z')).toEqual({
+      kind: 'end',
+      at: '2026-10-06T10:00:00Z',
+    });
+  });
+
+  it('keeps a chosen time and leaves the action alone without a tap time', () => {
+    const chosen = { kind: 'end', at: '2026-10-06T10:10:00Z' } as const;
+    expect(stampAction(running, chosen, tapped)).toBe(chosen);
+    expect(stampAction(running, { kind: 'resume' }, undefined)).toEqual({ kind: 'resume' });
+  });
 });
 
 describe('applySessionAction', () => {

@@ -1,6 +1,7 @@
-import { clock, latestEventsQuery, runningEventsQuery, authorName } from '@babble/api';
+import { clock, elapsedSinceDeviceTime, latestEventsQuery, runningEventsQuery, authorName } from '@babble/api';
 import { useAsyncAction, useNow, useStartSession, useTrackingSettings, useUnits } from '@babble/api/react';
 import {
+  formatTimer,
   isEventType,
   isSessionType,
   nextBreastSide,
@@ -14,10 +15,10 @@ import {
   type Side,
   type SessionType,
 } from '@babble/domain';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, notFound, redirect, useNavigate, useRouter } from '@tanstack/react-router';
 import { ArrowRight, Clock, Moon, Play, Sun } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PageHeader } from '#/components/shell/page-header';
 import { RunningDot } from '#/components/shell/running-dot';
 import { Button } from '#/components/ui/button';
@@ -27,6 +28,8 @@ import { StatusMessage } from '#/components/ui/status';
 import { TrackerIcon } from '#/components/ui/tracker-icon';
 import { EventForm } from '#/features/events/event-form';
 import { useNapPrompt } from '#/features/nap-prompt';
+import { preloadRoute } from '#/lib/preload-route';
+import { defaultListFilter, trackerListQueries } from '#/features/track/list-queries';
 
 export const Route = createFileRoute('/_app/track/$type/new')({
   validateSearch: (search: Record<string, unknown>): { then?: 'back' } => ({
@@ -52,6 +55,21 @@ function NewEntry() {
   const showNapPrompt = useNapPrompt();
   const running = useQuery(runningEventsQuery(babble.client, baby.id)).data ?? [];
   const latest = useQuery(latestEventsQuery(babble.client, baby.id)).data ?? [];
+  const queryClient = useQueryClient();
+  const opensList = logPast && then !== 'back';
+  useEffect(() => {
+    if (!opensList) return;
+    const { list, recent } = trackerListQueries(
+      babble.client,
+      baby,
+      eventType,
+      defaultListFilter(eventType),
+      clock.now(),
+    );
+    preloadRoute(router, '/_app/track/$type/');
+    void queryClient.prefetchQuery(list);
+    if (recent.enabled) void queryClient.prefetchQuery(recent);
+  }, [opensList, babble.client, baby, eventType, queryClient, router]);
   const back = () =>
     then === 'back' ? router.history.back() : void navigate({ to: '/track/$type', params: { type: eventType } });
 
@@ -100,6 +118,8 @@ function StartSession({ type, onLogPast }: { type: SessionType; onLogPast: () =>
   const { nappyPrompt } = useTrackingSettings(babble.client, baby.id);
   const now = useNow(1000);
   const navigate = useNavigate();
+  const router = useRouter();
+  useEffect(() => preloadRoute(router, '/_app/sessions/$eventId'), [router]);
   const start = useStartSession(babble.client, baby.id);
   const runningEvents = useQuery(runningEventsQuery(babble.client, baby.id)).data ?? [];
   const running = runningEvents.find((event) => event.type === type);
@@ -131,12 +151,14 @@ function StartSession({ type, onLogPast }: { type: SessionType; onLogPast: () =>
 
   if (start.isPending || start.isSuccess) {
     return (
-      <div
-        role="status"
-        className="flex h-36 items-center justify-center gap-3 rounded-card bg-raised text-body text-ink-2 shadow-raised"
-      >
-        <Spinner className="size-6 text-primary" />
-        Starting…
+      <div className="flex h-36 flex-col items-center justify-center gap-2 rounded-card bg-raised text-body text-ink-2 shadow-raised">
+        <span className="tabular text-timer-lg font-medium text-ink">
+          {formatTimer(elapsedSinceDeviceTime(start.submittedAt, now))}
+        </span>
+        <span role="status" className="flex items-center gap-2">
+          <Spinner className="size-5 text-primary" />
+          Starting…
+        </span>
       </div>
     );
   }

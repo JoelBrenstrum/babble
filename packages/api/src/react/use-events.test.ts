@@ -86,6 +86,59 @@ describe('optimistic session hooks', () => {
   });
 });
 
+describe('useSaveEvent', () => {
+  const nappies = queryKeys.eventList(babyId, ['nappy']);
+  const draft = emptyDraft('nappy', NOW);
+  const savedAt = '2026-10-20T10:00:00+00:00';
+  const savedRow = {
+    id: 'event-9',
+    baby_id: babyId,
+    type: 'nappy',
+    started_at: NOW.toISOString(),
+    ended_at: null,
+    notes: 'from the server',
+    updated_at: savedAt,
+    created_at: savedAt,
+    deleted_at: null,
+    source: 'manual',
+    nappy: { kind: 'wet' },
+    segments: [],
+  };
+
+  it('shows the entry as the server saved it, without waiting for the lists to refetch', async () => {
+    const { client, requests, queryClient, wrapper } = setup(({ method }) => ({
+      body: method === 'GET' ? savedRow : 'event-9',
+    }));
+    queryClient.setQueryData<BabyEvent[]>(nappies, []);
+    vi.mocked(queryClient.invalidateQueries).mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useSaveEvent(client, babyId), { wrapper });
+    await act(async () => void (await result.current.mutateAsync({ draft, id: 'event-9' })));
+    expect(requests[0]!.body).toMatchObject({ event: { id: 'event-9' } });
+    expect(queryClient.getQueryData<BabyEvent[]>(nappies)).toMatchObject([
+      { id: 'event-9', notes: 'from the server', updatedAt: savedAt },
+    ]);
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.events(babyId) });
+  });
+
+  it('waits for the refetch when reading the entry back fails, so a reopened form starts from the saved version', async () => {
+    const { client, queryClient, wrapper } = setup(({ method }) =>
+      method === 'GET' ? { status: 500, body: { message: 'down' } } : { body: 'event-9' },
+    );
+    let finishRefetch = () => {};
+    vi.mocked(queryClient.invalidateQueries).mockReturnValueOnce(new Promise((resolve) => (finishRefetch = resolve)));
+    const { result } = renderHook(() => useSaveEvent(client, babyId), { wrapper });
+    let saved: string | null = null;
+    act(() => void result.current.mutateAsync({ draft, id: 'event-9' }).then((id) => (saved = id)));
+    await waitFor(() =>
+      expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.events(babyId) }),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+    expect(saved).toBeNull();
+    await act(async () => finishRefetch());
+    await waitFor(() => expect(saved).toBe('event-9'));
+  });
+});
+
 describe('plain event hooks', () => {
   const failing = () => ({ status: 500, body: { message: 'down' } });
   const cases: [
@@ -120,6 +173,37 @@ describe('plain event hooks', () => {
       await result.current.mutateAsync(sleep).catch(() => undefined);
     });
     expect(toasts).toEqual([{ message: 'Something went wrong. Please try again.' }]);
+  });
+
+  it('shows the new session from when it was tapped without waiting for a refetch', async () => {
+    const { client, queryClient, wrapper } = setup(() => ({ body: 'event-9' }));
+    const startAt = '2026-10-06T10:00:00.000Z';
+    const { result } = renderHook(() => useStartSession(client, babyId), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ type: 'breast_feed', side: 'right', startAt });
+    });
+    const running = queryClient.getQueryData<BabyEvent[]>(queryKeys.runningEvents(babyId))!;
+    expect(running.find((event) => event.id === 'event-9')).toMatchObject({
+      type: 'breast_feed',
+      startedAt: startAt,
+      segments: [{ side: 'right', startedAt: startAt, endedAt: null }],
+    });
+  });
+
+  it('sends queued taps in order and refreshes only after the last one', async () => {
+    const { client, requests, queryClient, sleep, wrapper } = setup(() => ({ status: 204, body: null }));
+    const { result } = renderHook(() => useSessionAction(client, babyId), { wrapper });
+    await act(async () => {
+      await Promise.all([
+        result.current.mutateAsync({ event: sleep, action: { kind: 'pause' } }),
+        result.current.mutateAsync({ event: sleep, action: { kind: 'resume' } }),
+      ]);
+    });
+    expect(requests.map((request) => request.url.pathname.split('/').at(-1))).toEqual([
+      'pause_session',
+      'resume_session',
+    ]);
+    expect(queryClient.invalidateQueries).toHaveBeenCalledTimes(1);
   });
 
   it('returns the new session id and stays quiet on success', async () => {

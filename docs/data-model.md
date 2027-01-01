@@ -99,7 +99,7 @@ Downtime is derived rather than stored so that changing the threshold applies to
 ## Session RPCs
 
 - `start_session(baby_id, type, side, start_at?)`: idempotent per running type; `start_at` lets a nap start "at feed end".
-- `switch_side`, `pause_session`, `resume_session(event_id, side?)`.
+- `switch_side(event_id, side, switch_at?)`, `pause_session(event_id, pause_at?)`, `resume_session(event_id, side?, resume_at?)`. The times are when the button was tapped. They default to now, can't be in the future, and can't go back past the current segment.
 - `end_session(event_id, end_at?)`: closes the open segment; feeds and pumps end at their last segment, naps at `end_at` (default now).
 - `resume_feed(event_id, side?)`: reopens the most recent feed (breast or bottle) if it's a breastfeed and no feed is running; adds a new segment so the gap shows as downtime.
 - `set_session_start(event_id, start_at)`: moves a running session's start (and the first segment's, for feeds and pumps). The start can't be in the future or after the first segment ended.

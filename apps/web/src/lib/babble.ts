@@ -1,12 +1,16 @@
 import {
   createBabbleClient,
+  fetchAsSignedIn,
   FETCH_TIMEOUT_MS,
   fetchWithDeviceName,
   fetchWithTimeout,
+  parseSavedSession,
+  sessionStorageKey,
   timeoutSignal,
   type BabbleClient,
 } from '@babble/api';
 import type { PublicConfig } from '@babble/config';
+import type { Session } from '@supabase/supabase-js';
 import { getPublicConfig } from './config';
 import { currentDeviceName } from './device-name';
 import { readStorage, storageKeys, writeStorage } from './storage';
@@ -14,6 +18,8 @@ import { readStorage, storageKeys, writeStorage } from './storage';
 export interface Babble {
   config: PublicConfig;
   client: BabbleClient;
+  savedSession: () => Session | null;
+  startedAs: string | null;
 }
 
 export function parseSavedConfig(saved: string | null): PublicConfig | null {
@@ -53,13 +59,23 @@ export function loadBabble(): Promise<Babble> {
   const saved = parseSavedConfig(readStorage(storageKeys.publicConfig));
   if (saved && !babble) void fetchConfig().catch(() => undefined);
   babble ??= (saved ? Promise.resolve(saved) : fetchConfig())
-    .then((config) => ({
-      config,
-      client: createBabbleClient(config, {
-        auth: { persistSession: true, detectSessionInUrl: false },
-        global: { fetch: fetchWithDeviceName(currentDeviceName, fetchWithTimeout()) },
-      }),
-    }))
+    .then((config) => {
+      const savedSession = () => parseSavedSession(readStorage(sessionStorageKey(config.supabaseUrl)));
+      return {
+        config,
+        savedSession,
+        startedAs: savedSession()?.user.id ?? null,
+        client: createBabbleClient(config, {
+          auth: { persistSession: true, detectSessionInUrl: false },
+          global: {
+            fetch: fetchWithDeviceName(
+              currentDeviceName,
+              fetchAsSignedIn(config.supabaseAnonKey, savedSession, fetchWithTimeout()),
+            ),
+          },
+        }),
+      };
+    })
     .catch((error: unknown) => {
       babble = null;
       throw error;

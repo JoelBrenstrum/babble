@@ -1,4 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { reloadPage } from './reload';
+import { adoptNewRelease, prepareRelease } from './service-worker';
 
 declare const __BABBLE_RELEASE__: string | undefined;
 
@@ -36,9 +39,14 @@ export const releaseQuery = queryOptions({
 
 export function useNewRelease(): boolean {
   const latest = useQuery(releaseQuery).data ?? null;
-  return isNewRelease(RELEASE_ID, latest);
+  const ready = isNewRelease(RELEASE_ID, latest);
+  useEffect(() => {
+    if (ready) void prepareRelease().catch(() => undefined);
+  }, [ready]);
+  return ready;
 }
 
-export function reloadForRelease(): void {
-  window.location.reload();
+export async function reloadForRelease(stillWanted: () => boolean = () => true): Promise<void> {
+  await adoptNewRelease(fetchReleaseId, stillWanted);
+  if (stillWanted()) reloadPage();
 }

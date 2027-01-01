@@ -1,5 +1,5 @@
 import type { BabyEvent } from '@babble/domain';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { eventChangeFrom } from '../events';
 import { sampleBaby, sampleEvents, sampleRunningFeed, sampleRunningSleep } from '../fixtures';
@@ -13,6 +13,7 @@ import {
   mergeEvent,
   patchEventQueries,
 } from './event-cache';
+import { sessionMutationKey } from './session-mutations';
 
 const NOW = new Date('2026-10-06T10:00:00Z');
 const babyId = sampleBaby.id;
@@ -210,6 +211,67 @@ describe('applyEventChange', () => {
     await applyEventChange(queryClient, client, babyId, { id: 'feed-9', updatedAt: at(5), deletedAt: null });
     expect(requests).toHaveLength(0);
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('holds a change back while a session tap is sending, then applies it', async () => {
+    const { client, requests, queryClient } = setup();
+    let finish = () => {};
+    const saving = queryClient
+      .getMutationCache()
+      .build(queryClient, {
+        mutationKey: sessionMutationKey(babyId),
+        mutationFn: () => new Promise<void>((resolve) => (finish = resolve)),
+      })
+      .execute(undefined);
+    const applied = applyEventChange(queryClient, client, babyId, { id: 'feed-9', updatedAt: at(5), deletedAt: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(requests).toHaveLength(0);
+
+    finish();
+    await saving;
+    await applied;
+    const list = queryClient.getQueryData<BabyEvent[]>(queryKeys.eventList(babyId, ['breast_feed']))!;
+    expect(list.map((event) => event.id)).toEqual(['feed-9']);
+  });
+
+  it('applies a change after a refresh in flight, so its older answer cannot overwrite it', async () => {
+    const { client, requests, queryClient } = setup();
+    const queryKey = queryKeys.eventList(babyId, ['breast_feed']);
+    let answer: (events: BabyEvent[]) => void = () => {};
+    const refresh = queryClient.fetchQuery({
+      queryKey,
+      queryFn: () => new Promise<BabyEvent[]>((resolve) => (answer = resolve)),
+    });
+    const applied = applyEventChange(queryClient, client, babyId, { id: 'feed-9', updatedAt: at(5), deletedAt: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(requests).toHaveLength(0);
+
+    answer([]);
+    await refresh;
+    await applied;
+    expect(queryClient.getQueryData<BabyEvent[]>(queryKey)!.map((event) => event.id)).toEqual(['feed-9']);
+  });
+
+  it('refetches everything for an unknown change without waiting on a stuck refresh', async () => {
+    const queryClient = new QueryClient();
+    const queryKey = queryKeys.latestEvents(babyId);
+    const fresh = [nappy('fresh', 1)];
+    let calls = 0;
+    queryClient.setQueryData(queryKey, [] as BabyEvent[]);
+    const stop = new QueryObserver(queryClient, {
+      queryKey,
+      queryFn: () => (++calls === 1 ? new Promise<BabyEvent[]>(() => {}) : Promise.resolve(fresh)),
+      staleTime: Infinity,
+    }).subscribe(() => {});
+    void queryClient.refetchQueries({ queryKey });
+
+    await applyEventChange(queryClient, fakeClient(() => ({ body: row })).client, babyId, {
+      id: null,
+      updatedAt: null,
+      deletedAt: null,
+    });
+    stop();
+    expect(queryClient.getQueryData(queryKey)).toEqual(fresh);
   });
 
   it('falls back to invalidating everything without an id or when the fetch fails', async () => {

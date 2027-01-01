@@ -421,19 +421,22 @@ export async function startSession(
   );
 }
 
-export async function switchSide(client: BabbleClient, eventId: string, side: Side): Promise<void> {
-  unwrapVoid(await client.rpc('switch_side', { target_event_id: eventId, new_side: side }));
+export async function switchSide(client: BabbleClient, eventId: string, side: Side, at?: string): Promise<void> {
+  unwrapVoid(
+    await client.rpc('switch_side', { target_event_id: eventId, new_side: side, ...(at ? { switch_at: at } : {}) }),
+  );
 }
 
-export async function pauseSession(client: BabbleClient, eventId: string): Promise<void> {
-  unwrapVoid(await client.rpc('pause_session', { target_event_id: eventId }));
+export async function pauseSession(client: BabbleClient, eventId: string, at?: string): Promise<void> {
+  unwrapVoid(await client.rpc('pause_session', { target_event_id: eventId, ...(at ? { pause_at: at } : {}) }));
 }
 
-export async function resumeSession(client: BabbleClient, eventId: string, side?: Side): Promise<void> {
+export async function resumeSession(client: BabbleClient, eventId: string, side?: Side, at?: string): Promise<void> {
   unwrapVoid(
     await client.rpc('resume_session', {
       target_event_id: eventId,
       ...(side ? { resume_side: side } : {}),
+      ...(at ? { resume_at: at } : {}),
     }),
   );
 }
@@ -457,11 +460,11 @@ export async function setSessionStart(client: BabbleClient, eventId: string, sta
 export function runSessionAction(client: BabbleClient, eventId: string, action: SessionAction): Promise<void> {
   switch (action.kind) {
     case 'switch':
-      return switchSide(client, eventId, action.side);
+      return switchSide(client, eventId, action.side, action.at);
     case 'pause':
-      return pauseSession(client, eventId);
+      return pauseSession(client, eventId, action.at);
     case 'resume':
-      return resumeSession(client, eventId, action.side);
+      return resumeSession(client, eventId, action.side, action.at);
     case 'end':
       return endSession(client, eventId, action.at);
     case 'set-start':

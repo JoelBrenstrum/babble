@@ -3,6 +3,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { BabbleClient } from '../client';
 import { getEvent, type EventChange } from '../events';
 import { EVENT_LIST_LIMIT, EVENTS_SINCE_LIMIT, queryKeys } from '../queries';
+import { eventsSettled, pendingSessionMutations, sessionMutationsSettled } from './session-mutations';
 
 export type EventQueryShape =
   | { kind: 'single'; id: string }
@@ -150,7 +151,12 @@ export async function applyEventChange(
   change: EventChange,
 ): Promise<void> {
   const invalidateAll = () => queryClient.invalidateQueries({ queryKey: queryKeys.events(babyId) });
-  if (!change.id) return invalidateAll();
+  if (!change.id) {
+    await sessionMutationsSettled(queryClient, babyId);
+    return invalidateAll();
+  }
+  // Patching mid-save would undo the tap on screen, and a refresh in flight may have read before this change.
+  await eventsSettled(queryClient, babyId);
   if (alreadyCached(findAnyCachedEvent(queryClient, babyId, change.id), change)) return;
   let event: BabyEvent;
   try {
@@ -159,5 +165,6 @@ export async function applyEventChange(
     return invalidateAll();
   }
   if (event.babyId !== babyId) return;
+  if (pendingSessionMutations(queryClient, babyId) > 0) return applyEventChange(queryClient, client, babyId, change);
   patchEventQueries(queryClient, babyId, event);
 }

@@ -1,5 +1,5 @@
-import { babySettingsQuery, eventListQuery, eventsBetweenQuery, familyAuthors } from '@babble/api';
-import { hasStrip, listDayGroups, listStrip, mergeableSessions, stripKind, stripWindow } from '@babble/domain';
+import { babySettingsQuery, familyAuthors } from '@babble/api';
+import { hasStrip, listDayGroups, listStrip, mergeableSessions, stripKind } from '@babble/domain';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, notFound, useNavigate } from '@tanstack/react-router';
 import { Fragment } from 'react';
@@ -13,13 +13,12 @@ import { EventRow } from '#/features/events/event-row';
 import { MergeSessionsRow } from '#/features/events/merge-sessions';
 import { BedtimePlanSummary } from '#/features/bedtime-plan';
 import { SummaryStrip } from '#/features/timeline/totals';
-import { bedtimePlanView, isEventType, listTypesFor, trackerFor } from '@babble/domain';
+import { defaultListFilter, trackerListQueries, type ListFilter } from '#/features/track/list-queries';
+import { bedtimePlanView, isEventType, trackerFor } from '@babble/domain';
 import { useBedtimePlan, useNow, useUnits } from '@babble/api/react';
 
-type Filter = 'all' | 'breast' | 'bottle';
-
 export const Route = createFileRoute('/_app/track/$type/')({
-  validateSearch: (search: Record<string, unknown>): { filter?: Filter } => ({
+  validateSearch: (search: Record<string, unknown>): { filter?: ListFilter } => ({
     filter:
       search.filter === 'breast' || search.filter === 'bottle' || search.filter === 'all' ? search.filter : undefined,
   }),
@@ -32,13 +31,12 @@ export const Route = createFileRoute('/_app/track/$type/')({
 
 function TrackerList() {
   const { babble, baby, family, eventType, canLog } = Route.useRouteContext();
-  const { filter = eventType === 'bottle' ? 'bottle' : eventType === 'breast_feed' ? 'breast' : 'all' } =
-    Route.useSearch();
+  const { filter = defaultListFilter(eventType) } = Route.useSearch();
   const navigate = useNavigate();
   const now = useNow(30_000);
   const units = useUnits(babble.client, baby.id);
-  const types = listTypesFor(eventType, filter);
-  const events = useQuery(eventListQuery(babble.client, baby.id, types));
+  const queries = trackerListQueries(babble.client, baby, eventType, filter, now);
+  const events = useQuery(queries.list);
   const tracker = trackerFor(eventType);
   const isFeed = eventType === 'breast_feed' || eventType === 'bottle';
   const kind = stripKind(eventType, filter);
@@ -53,12 +51,8 @@ function TrackerList() {
   const merges = canLog ? mergeableSessions(events.data ?? []) : null;
   const plan = useBedtimePlan(babble.client, babble.config.billingEnabled, baby, family, now, eventType === 'sleep');
   const planView = bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name });
-  const stripRange = stripWindow(now, baby.timezone, baby.day_start_minutes);
   const showStrip = hasStrip(kind);
-  const recent = useQuery({
-    ...eventsBetweenQuery(babble.client, baby.id, stripRange.from, stripRange.to),
-    enabled: showStrip,
-  });
+  const recent = useQuery(queries.recent);
   const strip =
     showStrip && events.data?.length && recent.data && settings
       ? listStrip(kind, [...recent.data, ...events.data], {
