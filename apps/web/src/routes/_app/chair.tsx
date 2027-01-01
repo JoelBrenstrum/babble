@@ -178,7 +178,7 @@ function ChairLive() {
       setLastTouchAt(touchedAt);
       return { screenWasOff: tapWakesScreen(screenOff, touchedAt, lastTouchAt) };
     },
-    refresh: reloadForRelease,
+    refresh: () => void reloadForRelease(),
     signOut: async () => {
       await signOut(client);
       window.location.assign('/chair' + window.location.search);
@@ -194,7 +194,7 @@ function ChairLive() {
 
   const refreshWhenIdle = updateReady && data.dimmed && !feed;
   useEffect(() => {
-    if (refreshWhenIdle) reloadForRelease();
+    if (refreshWhenIdle) void reloadForRelease();
   }, [refreshWhenIdle]);
 
   return (

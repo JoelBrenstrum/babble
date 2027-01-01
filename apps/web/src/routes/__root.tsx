@@ -25,6 +25,7 @@ import { themeBootScript, themeColorMeta } from '#/lib/theme';
 import { reloadForRelease, useNewRelease } from '#/lib/release';
 import { reloadPage } from '#/lib/reload';
 import { useResumeRefresh } from '#/lib/resume';
+import { registerServiceWorker } from '#/lib/service-worker';
 import { clearAccountStorage } from '#/lib/storage';
 import appCss from '../styles.css?url';
 
@@ -91,6 +92,8 @@ function RootComponent() {
     };
   }, [babble]);
 
+  useEffect(() => registerServiceWorker(), []);
+
   const reloadStuckNavigation = useCallback(() => {
     if (router.state.status === 'pending') void router.invalidate();
   }, [router]);
@@ -146,7 +149,7 @@ function ReleaseBanner() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const newRelease = useNewRelease();
   if (!newRelease || pathname === '/chair') return null;
-  return <UpdateBanner onRefresh={reloadForRelease} />;
+  return <UpdateBanner onRefresh={() => void reloadForRelease()} />;
 }
 
 function RootError({ error, reset }: ErrorComponentProps) {
