@@ -1,13 +1,17 @@
 import { QueryClient, onlineManager, type Query } from '@tanstack/react-query';
+import type { PersistedClient } from '@tanstack/react-query-persist-client';
 import { describe, expect, it, vi } from 'vitest';
 import {
   cachedThenCurrent,
   ensureCurrentData,
+  EVENTS_GC_MS,
+  MAX_SAVED_WINDOWS,
   PERSIST_MAX_AGE_MS,
   resetRevalidation,
   sameData,
   setupQueryPersistence,
   shouldPersistQuery,
+  trimSavedClient,
   type PersistedStorage,
 } from './query-persistence';
 
@@ -42,6 +46,53 @@ describe('shouldPersistQuery', () => {
     expect(shouldPersistQuery(query(['release'], 'success', 'r1'))).toBe(false);
     expect(shouldPersistQuery(query(['invite', 'ABC'], 'success', {}))).toBe(false);
     expect(shouldPersistQuery(query(['device-link', 'ABC'], 'success', {}))).toBe(false);
+  });
+});
+
+describe('trimSavedClient', () => {
+  const NOW = Date.parse('2027-01-01T00:00:00Z');
+  const HOUR = 60 * 60_000;
+  const saved = (queries: { key: unknown[]; age: number }[]) =>
+    ({
+      buster: 'r1',
+      timestamp: NOW,
+      clientState: {
+        mutations: [],
+        queries: queries.map(({ key, age }) => ({
+          queryKey: key,
+          queryHash: JSON.stringify(key),
+          state: { data: [], dataUpdatedAt: NOW - age },
+        })),
+      },
+    }) as unknown as PersistedClient;
+  const keys = (client: PersistedClient) => client.clientState.queries.map((query) => query.queryKey);
+
+  it('keeps data from the last seven days and drops anything older', () => {
+    const trimmed = trimSavedClient(
+      saved([
+        { key: ['families'], age: 6 * 24 * HOUR },
+        { key: ['events', 'b1', 'latest'], age: 8 * 24 * HOUR },
+      ]),
+      NOW,
+    );
+    expect(keys(trimmed)).toEqual([['families']]);
+  });
+
+  it('keeps only the newest event windows, and every other query', () => {
+    const windows = Array.from({ length: MAX_SAVED_WINDOWS + 5 }, (_, i) => ({
+      key: ['events', 'b1', 'between', `from-${i}`, `to-${i}`],
+      age: i * HOUR,
+    }));
+    const others = [
+      { key: ['families'], age: 100 * HOUR },
+      { key: ['events', 'b1', 'list', 'nappy'], age: 100 * HOUR },
+    ];
+    const trimmed = keys(trimSavedClient(saved([...[...windows].reverse(), ...others]), NOW));
+    expect(trimmed).toHaveLength(MAX_SAVED_WINDOWS + others.length);
+    expect(trimmed).toContainEqual(windows[0]!.key);
+    expect(trimmed).not.toContainEqual(windows.at(-1)!.key);
+    expect(trimmed).toContainEqual(['families']);
+    expect(trimmed).toContainEqual(['events', 'b1', 'list', 'nappy']);
   });
 });
 
@@ -203,6 +254,34 @@ describe('setupQueryPersistence', () => {
     await setupQueryPersistence(second, { storage, throttleTime: 0, buster: 'r1' }).restored;
     expect(second.getQueryData(['events', 'b1', 'latest'])).toEqual([{ id: 'e1' }]);
     expect(second.getQueryData(['release'])).toBeUndefined();
+  });
+
+  it('restores a cache saved days ago but not one older than a week', async () => {
+    const storage = memoryStorage();
+    const first = client();
+    await setupQueryPersistence(first, { storage, throttleTime: 0, buster: 'r1' }).restored;
+    first.setQueryData(['families'], [{ id: 'f1' }]);
+    await flush();
+
+    const restoredAfter = async (days: number) => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + days * 24 * 60 * 60_000);
+      const next = client();
+      await setupQueryPersistence(next, { storage, throttleTime: 0, buster: 'r1' }).restored;
+      vi.restoreAllMocks();
+      return next.getQueryData(['families']);
+    };
+    expect(await restoredAfter(6)).toEqual([{ id: 'f1' }]);
+    expect(await restoredAfter(8)).toBeUndefined();
+  });
+
+  it('frees unused events from memory sooner than it expires them from storage', async () => {
+    const queryClient = client();
+    await setupQueryPersistence(queryClient, { storage: memoryStorage() }).restored;
+    queryClient.setQueryData(['events', 'b1', 'latest'], []);
+    queryClient.setQueryData(['families'], []);
+    const gcTime = (key: unknown[]) => queryClient.getQueryCache().find({ queryKey: key })?.gcTime;
+    expect(gcTime(['events', 'b1', 'latest'])).toBe(EVENTS_GC_MS);
+    expect(gcTime(['families'])).toBe(PERSIST_MAX_AGE_MS);
   });
 
   it('marks restored data stale so it is refetched on first use', async () => {
