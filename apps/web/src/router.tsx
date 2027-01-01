@@ -42,7 +42,7 @@ export function getRouter() {
     defaultPreloadStaleTime: 0,
     defaultPendingComponent: () => <PageSpinner />,
     defaultPendingMs: 150,
-    defaultPendingMinMs: 300,
+    defaultPendingMinMs: 0,
     ssr: { nonce: requestNonce() },
   });
 }
