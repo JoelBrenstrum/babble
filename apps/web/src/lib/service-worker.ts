@@ -1,5 +1,6 @@
 export const SHELL_CACHE_PREFIX = 'babble-shell-';
 export const WORKER_UPDATE_TIMEOUT_MS = 8_000;
+const REACHABLE_TIMEOUT_MS = 3_000;
 
 export function registerServiceWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
@@ -17,17 +18,23 @@ export async function prepareRelease(): Promise<void> {
   await (await currentRegistration())?.update();
 }
 
-function activated(worker: ServiceWorker, timeoutMs: number): Promise<boolean> {
+function within<T>(work: Promise<T>, ms: number, otherwise: T): Promise<T> {
   return new Promise((resolve) => {
-    const settle = (ready: boolean) => {
-      clearTimeout(timer);
-      worker.removeEventListener('statechange', check);
-      resolve(ready);
-    };
-    const timer = setTimeout(() => settle(false), timeoutMs);
+    const timer = setTimeout(() => resolve(otherwise), ms);
+    void work
+      .catch(() => otherwise)
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      });
+  });
+}
+
+function activated(worker: ServiceWorker): Promise<boolean> {
+  return new Promise((resolve) => {
     const check = () => {
-      if (worker.state === 'activated') settle(true);
-      else if (worker.state === 'redundant') settle(false);
+      if (worker.state === 'activated') resolve(true);
+      else if (worker.state === 'redundant') resolve(false);
     };
     worker.addEventListener('statechange', check);
     check();
@@ -35,14 +42,10 @@ function activated(worker: ServiceWorker, timeoutMs: number): Promise<boolean> {
 }
 
 // A new worker whose script is broken is dropped without an error, so check that its release was really saved.
-async function updateWorker(
-  registration: ServiceWorkerRegistration,
-  release: string,
-  timeoutMs: number,
-): Promise<boolean> {
+async function updateWorker(registration: ServiceWorkerRegistration, release: string): Promise<boolean> {
   await registration.update();
   const next = registration.installing ?? registration.waiting;
-  if (next && !(await activated(next, timeoutMs))) return false;
+  if (next && !(await activated(next))) return false;
   return caches.has(SHELL_CACHE_PREFIX + release);
 }
 
@@ -61,8 +64,11 @@ export async function adoptNewRelease(
 ): Promise<void> {
   const registration = await currentRegistration().catch(() => undefined);
   if (!registration) return;
-  const release = await serverRelease();
+  const deadline = Date.now() + timeoutMs;
+  const release = await within(serverRelease(), timeoutMs, null);
   if (release === null) return;
-  const ready = await updateWorker(registration, release, timeoutMs).catch(() => false);
-  if (!ready) await removeWorker(registration).catch(() => undefined);
+  if (await within(updateWorker(registration, release), deadline - Date.now(), false)) return;
+  // The connection may have dropped during the update, and then the saved page is the only one left.
+  if ((await within(serverRelease(), Math.min(timeoutMs, REACHABLE_TIMEOUT_MS), null)) === null) return;
+  await removeWorker(registration).catch(() => undefined);
 }

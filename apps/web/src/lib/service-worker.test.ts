@@ -43,7 +43,7 @@ describe('adoptNewRelease', () => {
   });
 
   it('waits for the new worker to take over', async () => {
-    saveCaches(`${SHELL_CACHE_PREFIX}r2`);
+    const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`, `${SHELL_CACHE_PREFIX}r2`);
     const worker = new FakeWorker('installing');
     const registration = register(worker);
     let adopted = false;
@@ -53,13 +53,15 @@ describe('adoptNewRelease', () => {
     worker.become('activated');
     await adopting;
     expect(registration.unregister).not.toHaveBeenCalled();
+    expect([...saved]).toEqual([`${SHELL_CACHE_PREFIX}r1`, `${SHELL_CACHE_PREFIX}r2`]);
   });
 
   it('keeps a worker that has already updated', async () => {
-    saveCaches(`${SHELL_CACHE_PREFIX}r1`, `${SHELL_CACHE_PREFIX}r2`);
+    const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`, `${SHELL_CACHE_PREFIX}r2`);
     const registration = register(null);
     await adoptNewRelease(serverRelease);
     expect(registration.unregister).not.toHaveBeenCalled();
+    expect(saved.size).toBe(2);
   });
 
   it('removes the old worker when the browser silently drops a broken new one', async () => {
@@ -92,5 +94,32 @@ describe('adoptNewRelease', () => {
     await adoptNewRelease(async () => null);
     expect(registration.unregister).not.toHaveBeenCalled();
     expect(saved.size).toBe(1);
+  });
+
+  it('keeps the worker when the connection drops during the update', async () => {
+    const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`);
+    let online = true;
+    const registration = register(null, async () => {
+      online = false;
+      throw new TypeError('offline');
+    });
+    await adoptNewRelease(async () => (online ? 'r2' : null));
+    expect(registration.unregister).not.toHaveBeenCalled();
+    expect(saved.size).toBe(1);
+  });
+
+  it('gives up on a version check that never answers and keeps the worker', async () => {
+    const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`);
+    register(null);
+    await adoptNewRelease(() => new Promise(() => undefined), 5);
+    expect(saved.size).toBe(1);
+  });
+
+  it('gives up on an update that never finishes and lets the server answer the next load', async () => {
+    const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`);
+    const registration = register(null, () => new Promise(() => undefined));
+    await adoptNewRelease(serverRelease, 5);
+    expect(registration.unregister).toHaveBeenCalled();
+    expect(saved.size).toBe(0);
   });
 });

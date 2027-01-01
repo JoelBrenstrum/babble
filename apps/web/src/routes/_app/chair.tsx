@@ -194,7 +194,12 @@ function ChairLive() {
 
   const refreshWhenIdle = updateReady && data.dimmed && !feed;
   useEffect(() => {
-    if (refreshWhenIdle) void reloadForRelease();
+    if (!refreshWhenIdle) return;
+    let idle = true;
+    void reloadForRelease(() => idle);
+    return () => {
+      idle = false;
+    };
   }, [refreshWhenIdle]);
 
   return (

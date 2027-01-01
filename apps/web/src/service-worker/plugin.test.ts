@@ -135,13 +135,20 @@ describe('service worker', () => {
   });
 
   it('downloads only the files that changed in a new release', async () => {
-    const { start, server, load } = browser();
+    const { start, server, stores, load } = browser();
     server.shell = html('/assets/a.js');
     await start('r1', ['/assets/a.js', '/assets/same.js']).install();
     load.mockClear();
     server.shell = html('/assets/b.js');
-    await start('r2', ['/assets/b.js', '/assets/same.js']).install();
+    const updated = start('r2', ['/assets/b.js', '/assets/same.js']);
+    await updated.install();
     expect(load.mock.calls.map(([input]) => pathOf(input))).toEqual(['/', '/assets/b.js']);
+    await updated.activate();
+    server.online = false;
+    stores.delete('babble-shell-r1');
+    expect(await updated.request('/', 'navigate')).toBe(server.shell);
+    expect(await updated.request('/assets/b.js')).toBe('network /assets/b.js');
+    expect(await updated.request('/assets/same.js')).toBe('network /assets/same.js');
   });
 
   it('keeps the previous release for open tabs and removes older ones', async () => {
