@@ -87,10 +87,16 @@ describe('usePrediction', () => {
 });
 
 describe('useBedtimePlan', () => {
-  it('is null without the predictions feature', () => {
-    const { client, wrapper } = setup();
-    const { result } = renderHook(() => useBedtimePlan(client, true, sampleBaby, sampleFamily, NOW), { wrapper });
-    expect(result.current).toBeNull();
+  it('needs the predictions feature, even with the sleep already loaded', async () => {
+    const { client, wrapper, queryClient } = setup();
+    const baby = { ...sampleBaby, birth_date: '2026-03-01' };
+    const withPlan = (family: typeof sampleFamily) =>
+      renderHook(() => useBedtimePlan(client, true, baby, family, NOW), { wrapper }).result;
+    const paid = withPlan(plus);
+    await waitFor(() => expect(paid.current).not.toBeNull());
+    const free = withPlan(sampleFamily);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(free.current).toBeNull();
   });
 
   it('plans back from the start of night once events and settings load', async () => {

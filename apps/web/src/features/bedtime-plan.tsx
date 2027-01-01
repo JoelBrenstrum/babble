@@ -112,7 +112,7 @@ function BedtimePlanSheet({
           <BedDouble aria-hidden className="size-5" strokeWidth={2.5} />
         </span>
         <span className="flex flex-1 flex-col">
-          <span className="text-meta text-ink-2">{view.night ? 'Bedtime tomorrow' : 'Bedtime tonight'}</span>
+          <span className="text-meta text-ink-2">{view.bedtimeLabel}</span>
           <span className="tabular text-heading font-bold">{view.bedtime}</span>
           <span className="tabular text-meta text-ink-2">{view.bedtimeRange}</span>
         </span>

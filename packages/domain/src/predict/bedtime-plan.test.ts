@@ -73,6 +73,26 @@ describe('typicalDay', () => {
     expect(typicalDay(early, new Date(at(5, '15:00')), options)?.morningMinutes).toBe(6 * 60 + 20);
   });
 
+  it('learns the morning wake-up from nights that start a little early', () => {
+    const early = days(4).map((event) =>
+      event.id.startsWith('night')
+        ? {
+            ...event,
+            startedAt: event.startedAt.replace('19:00', '18:50'),
+            endedAt: event.endedAt!.replace('07:00', '06:20'),
+          }
+        : event,
+    );
+    expect(typicalDay(early, new Date(at(5, '15:00')), options)?.morningMinutes).toBe(6 * 60 + 20);
+  });
+
+  it('keeps the age guide until naps are logged on a few different days', () => {
+    const aged = { ...options, ageMonths: 5.5 };
+    expect(typicalDay(days(1), new Date(at(2, '08:00')), aged)?.learned).toBe(false);
+    expect(typicalDay(days(2), new Date(at(3, '08:00')), aged)?.learned).toBe(false);
+    expect(typicalDay(days(3), new Date(at(4, '08:00')), aged)?.learned).toBe(true);
+  });
+
   it('falls back to the age guide until enough sleep is logged', () => {
     const few = [sleep('nap', at(4, '10:00'), at(4, '10:30'))];
     expect(typicalDay(few, new Date(at(5, '15:00')), { ...options, ageMonths: 5.5 })).toMatchObject({
@@ -82,6 +102,25 @@ describe('typicalDay', () => {
       learned: false,
     });
     expect(typicalDay(few, new Date(at(5, '15:00')), options)).toBeNull();
+  });
+});
+
+describe('bedtime wording overnight', () => {
+  const runningLate = (now: string) => {
+    const plan = planMorning(ms(5, '07:00'), Date.parse(now), BEDTIME, USUAL);
+    return bedtimePlanView({ ...plan, landing: at(5, '21:00') }, new Date(now), baby)!;
+  };
+
+  it('says tomorrow before midnight', () => {
+    const view = runningLate(at(4, '23:00'));
+    expect(view.bedtimeLabel).toBe('Bedtime tomorrow');
+    expect(view.outlook.text).toBe('Bedtime looks later tomorrow, around 9:00 pm');
+  });
+
+  it('says tonight once the day of that bedtime has begun', () => {
+    const view = runningLate(at(5, '03:00'));
+    expect(view.bedtimeLabel).toBe('Bedtime tonight');
+    expect(view.outlook.text).toBe('Bedtime looks later today, around 9:00 pm');
   });
 });
 

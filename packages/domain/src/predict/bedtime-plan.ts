@@ -26,6 +26,7 @@ import type { PredictedItem, PredictionBaby } from './predicted-view';
 import { isRoutineAge } from './wake-window';
 
 const MIN_SAMPLES = 3;
+const MIN_DAYS = 3;
 const ROUND_TO_MS = 5 * MINUTE_MS;
 const MORNING_LEAD_MS = 2 * HOUR_MS;
 const LIE_IN_MS = 3 * HOUR_MS;
@@ -84,6 +85,7 @@ export interface PlannedBlock {
 
 export interface BedtimePlanView {
   night: boolean;
+  bedtimeLabel: string;
   bedtime: string;
   bedtimeRange: string;
   outlook: { offTarget: boolean; text: string };
@@ -93,6 +95,8 @@ export interface BedtimePlanView {
   basis: string;
   typical: boolean;
 }
+
+const iso = (ms: number) => new Date(ms).toISOString();
 
 function rounded(ms: number): number {
   return Math.max(ROUND_TO_MS, Math.round(ms / ROUND_TO_MS) * ROUND_TO_MS);
@@ -116,18 +120,20 @@ export function typicalDay(
     // A wake in the last hours of the night is the morning wake-up, which starts the first wake window.
     .filter((sample) => !(atNight(sample.at) && atNight(sample.at + MORNING_LEAD_MS)))
     .map((sample) => sample.value);
-  const naps = rhythm.sleepLength
-    .filter((sample) => !atNight(sample.at) && !atNight(sample.at + sample.value / 2))
-    .map((sample) => sample.value);
+  const isNightSleep = (sample: { at: number; value: number }) =>
+    atNight(sample.at) || atNight(sample.at + sample.value / 2);
+  const napSamples = rhythm.sleepLength.filter((sample) => !isNightSleep(sample));
+  const naps = napSamples.map((sample) => sample.value);
+  const napDays = new Set(napSamples.map((sample) => dayKeyFor(iso(sample.at), timeZone, 0)));
   const mornings = new Map<string, number>();
   for (const sample of rhythm.sleepLength) {
     const end = new Date(sample.at + sample.value);
     const offset = offsetFrom(minutesOfDay(end, timeZone), night.nightEndMinutes);
-    if (!atNight(sample.at) || offset * MINUTE_MS < -MORNING_LEAD_MS || offset * MINUTE_MS > LIE_IN_MS) continue;
+    if (!isNightSleep(sample) || offset * MINUTE_MS < -MORNING_LEAD_MS || offset * MINUTE_MS > LIE_IN_MS) continue;
     const day = dayKeyFor(end.toISOString(), timeZone, 0);
     mornings.set(day, Math.max(offset, mornings.get(day) ?? offset));
   }
-  const learned = wakeWindows.length >= MIN_SAMPLES && naps.length >= MIN_SAMPLES;
+  const learned = napDays.size >= MIN_DAYS && wakeWindows.length >= MIN_SAMPLES && naps.length >= MIN_SAMPLES;
   const wakeWindowMs = learned ? median(wakeWindows) : (priors?.wakeToSleep.mid ?? null);
   const napMs = learned ? median(naps) : (priors?.sleepLength.mid ?? null);
   if (wakeWindowMs === null || napMs === null) return null;
@@ -153,7 +159,6 @@ function sleepState(events: readonly BabyEvent[], now: Date): SleepState {
   return wokeAt === null ? null : { kind: 'awake', since: wokeAt };
 }
 
-const iso = (ms: number) => new Date(ms).toISOString();
 const isoOrNull = (ms: number | null) => (ms === null ? null : iso(ms));
 const toSteps = (steps: readonly ForecastStep[]): BedtimeStep[] =>
   steps.map((step) => ({ ...step, at: iso(step.at), ideal: iso(step.ideal) }));
@@ -325,7 +330,9 @@ export function bedtimePlanView(
   const misses = Math.abs(missedBy(plan.landing)) > BEDTIME_FLEX_MS;
   const drifts = Math.abs(missedBy(plan.drift)) > BEDTIME_FLEX_MS;
   const offTarget = misses || drifts;
-  const day = night ? 'tomorrow' : 'today';
+  const localDay = (at: string) => dayKeyFor(at, baby.timeZone, 0);
+  const tomorrow = localDay(plan.bedtime) > localDay(now.toISOString());
+  const day = tomorrow ? 'tomorrow' : 'today';
 
   const outlook = misses
     ? `Bedtime looks ${missedBy(plan.landing) > 0 ? 'later' : 'earlier'} ${day}, around ${landing}`
@@ -452,6 +459,7 @@ export function bedtimePlanView(
   const usual = `${short(plan.wakeWindowMs)} wake windows and ${short(plan.napMs)} naps`;
   return {
     night,
+    bedtimeLabel: tomorrow ? 'Bedtime tomorrow' : 'Bedtime tonight',
     bedtime,
     bedtimeRange: `${bare(edge(-1))}–${clock(edge(1))} is fine too`,
     outlook: { offTarget, text: outlook },

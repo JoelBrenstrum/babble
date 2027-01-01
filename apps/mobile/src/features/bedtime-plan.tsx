@@ -86,7 +86,7 @@ function BedtimePlanSheet({
     <DetailSheet visible={visible} title="Bedtime plan" badge={plus && <PlusBadge />} onClose={onClose}>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={`${view.night ? 'Bedtime tomorrow' : 'Bedtime tonight'} ${view.bedtime}, change in Settings`}
+        accessibilityLabel={`${view.bedtimeLabel} ${view.bedtime}, change in Settings`}
         onPress={() => {
           onClose();
           router.push('/settings');
@@ -97,7 +97,7 @@ function BedtimePlanSheet({
           <BedDouble size={20} color={sleep} strokeWidth={2.5} />
         </View>
         <View className="flex-1">
-          <Text className="font-sans text-meta text-ink-2">{view.night ? 'Bedtime tomorrow' : 'Bedtime tonight'}</Text>
+          <Text className="font-sans text-meta text-ink-2">{view.bedtimeLabel}</Text>
           <Text className="font-bold text-heading text-ink">{view.bedtime}</Text>
           <Text className="font-sans text-meta text-ink-2">{view.bedtimeRange}</Text>
         </View>
