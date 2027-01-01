@@ -1,5 +1,6 @@
 import type { BabySettings } from '@babble/api';
 import { sampleBaby } from '@babble/api/fixtures';
+import { NAPPY_PROMPT_LABELS } from '@babble/domain';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
@@ -82,5 +83,19 @@ describe('BabyTrackingSettings', () => {
       }),
     );
     expect(await screen.findByRole('radio', { name: 'Hide', checked: true })).toBeTruthy();
+  });
+
+  it('waits for one save before sending the next', async () => {
+    let finishFirst = (_saved: BabySettings) => {};
+    mockUpdateBabySettings.mockReset();
+    mockUpdateBabySettings.mockReturnValueOnce(new Promise<BabySettings>((resolve) => (finishFirst = resolve)));
+    mockUpdateBabySettings.mockResolvedValueOnce({ ...mockSettings, nappy_prompt: 'feed_end' });
+    await render(wrap(<BabyTrackingSettings client={fixtureClient} babyId={sampleBaby.id} disabled={false} />));
+    const firstSide = await screen.findByText(NAPPY_PROMPT_LABELS.first_side);
+    const presses = [firstSide, screen.getByText(NAPPY_PROMPT_LABELS.feed_end)].map((chip) => fireEvent.press(chip));
+    expect(mockUpdateBabySettings).toHaveBeenCalledTimes(1);
+    finishFirst({ ...mockSettings, nappy_prompt: 'first_side' });
+    await Promise.all(presses);
+    expect(mockUpdateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { nappy_prompt: 'feed_end' });
   });
 });

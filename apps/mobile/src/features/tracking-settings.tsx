@@ -8,7 +8,7 @@ import {
   type BabySettingsUpdate,
   type FamilySettings,
 } from '@babble/api';
-import { useAsyncAction } from '@babble/api/react';
+import { useQueuedAction } from '@babble/api/react';
 import {
   feedReminderChoice,
   feedReminderOptions,
@@ -39,7 +39,7 @@ export function BabyTrackingSettings({
 }) {
   const queryClient = useQueryClient();
   const settings = useQuery(babySettingsQuery(client, babyId)).data;
-  const { error, run } = useAsyncAction();
+  const { error, run } = useQueuedAction(`settings:${babyId}`);
 
   const save = (patch: BabySettingsUpdate) =>
     run(async () => {
@@ -161,7 +161,7 @@ export function FamilyTrackingSettings({
 }) {
   const queryClient = useQueryClient();
   const settings = useQuery(babySettingsQuery(client, babyId)).data;
-  const { error, run } = useAsyncAction();
+  const { error, run } = useQueuedAction(`settings:${babyId}`);
 
   const save = (patch: Partial<FamilySettings>) =>
     run(async () => {
