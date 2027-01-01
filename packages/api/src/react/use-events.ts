@@ -169,7 +169,7 @@ export function useSaveEvent(client: BabbleClient, babyId: string) {
     mutationFn: ({ draft, id }: { draft: EventDraft; id?: string }) => saveEvent(client, babyId, draft, id),
     onSuccess: async (_, _notify, id) => {
       const saved = await getEvent(client, id).catch(() => null);
-      if (!saved) return;
+      if (!saved) return refreshEvents(queryClient, babyId);
       // A list request that left before the save would come back without the entry.
       await queryClient.cancelQueries({ queryKey: queryKeys.events(babyId) });
       patchEventQueries(queryClient, babyId, saved);
