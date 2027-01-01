@@ -122,6 +122,37 @@ describe('plain event hooks', () => {
     expect(toasts).toEqual([{ message: 'Something went wrong. Please try again.' }]);
   });
 
+  it('shows the new session from when it was tapped without waiting for a refetch', async () => {
+    const { client, queryClient, wrapper } = setup(() => ({ body: 'event-9' }));
+    const startAt = '2026-10-06T10:00:00.000Z';
+    const { result } = renderHook(() => useStartSession(client, babyId), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ type: 'breast_feed', side: 'right', startAt });
+    });
+    const running = queryClient.getQueryData<BabyEvent[]>(queryKeys.runningEvents(babyId))!;
+    expect(running.find((event) => event.id === 'event-9')).toMatchObject({
+      type: 'breast_feed',
+      startedAt: startAt,
+      segments: [{ side: 'right', startedAt: startAt, endedAt: null }],
+    });
+  });
+
+  it('sends queued taps in order and refreshes only after the last one', async () => {
+    const { client, requests, queryClient, sleep, wrapper } = setup(() => ({ status: 204, body: null }));
+    const { result } = renderHook(() => useSessionAction(client, babyId), { wrapper });
+    await act(async () => {
+      await Promise.all([
+        result.current.mutateAsync({ event: sleep, action: { kind: 'pause' } }),
+        result.current.mutateAsync({ event: sleep, action: { kind: 'resume' } }),
+      ]);
+    });
+    expect(requests.map((request) => request.url.pathname.split('/').at(-1))).toEqual([
+      'pause_session',
+      'resume_session',
+    ]);
+    expect(queryClient.invalidateQueries).toHaveBeenCalledTimes(1);
+  });
+
   it('returns the new session id and stays quiet on success', async () => {
     const { client, toasts, wrapper } = setup(() => ({ body: 'event-9' }));
     const { result } = renderHook(() => useStartSession(client, babyId), { wrapper });

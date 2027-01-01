@@ -21,6 +21,7 @@ import {
   subscribeToBabyEvents,
   resubscribeDelayMs,
   RESUBSCRIBE_MAX_MS,
+  runSessionAction,
   switchSide,
   type EventRow,
 } from './events';
@@ -335,6 +336,19 @@ describe('event requests', () => {
     expect(requests.map((r) => [r.url.pathname, r.body])).toEqual([
       ['/rest/v1/rpc/start_session', { target_baby_id: 'baby-1', session_type: 'breast_feed', start_side: 'right' }],
       ['/rest/v1/rpc/switch_side', { target_event_id: 'event-1', new_side: 'left' }],
+    ]);
+  });
+
+  it('sends when a control was tapped', async () => {
+    const { client, requests } = fakeClient(() => ({ status: 204, body: null }));
+    const at = '2026-10-06T09:00:00Z';
+    await runSessionAction(client, 'event-1', { kind: 'switch', side: 'left', at });
+    await runSessionAction(client, 'event-1', { kind: 'pause', at });
+    await runSessionAction(client, 'event-1', { kind: 'resume', side: 'right', at });
+    expect(requests.map((r) => r.body)).toEqual([
+      { target_event_id: 'event-1', new_side: 'left', switch_at: at },
+      { target_event_id: 'event-1', pause_at: at },
+      { target_event_id: 'event-1', resume_side: 'right', resume_at: at },
     ]);
   });
 

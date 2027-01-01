@@ -103,10 +103,12 @@ export {
   pickedPastTime,
   trimIdleSwitch,
   sessionNoun,
+  stampAction,
   startChangeError,
   suggestedEnd,
   type SessionAction,
 } from './events/session-actions';
+export { startedSession } from './events/started-session';
 export { runningIndicator, type RunningIndicator } from './events/running-indicator';
 export { entryAuthorText, entryEndedText } from './format/entry-author';
 export { formatExpiry, inviteLink, membersHeading, pendingInviteMeta } from './format/invites';

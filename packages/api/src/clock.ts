@@ -1,6 +1,7 @@
 import type { BabbleClient } from './client';
 
 let offsetMs = 0;
+let bestRoundTripMs = Infinity;
 
 export function computeClockOffset(sentAt: number, serverIso: string, receivedAt: number): number {
   return Date.parse(serverIso) - (sentAt + receivedAt) / 2;
@@ -16,15 +17,31 @@ export const clock = {
   setOffset(value: number): void {
     offsetMs = value;
   },
+  synced(): boolean {
+    return bestRoundTripMs < Infinity;
+  },
+  tappedAt(): string | undefined {
+    return clock.synced() ? clock.now().toISOString() : undefined;
+  },
 };
+
+export function elapsedSinceDeviceTime(deviceMs: number, now: Date): number {
+  return Math.max(0, now.getTime() - offsetMs - deviceMs);
+}
 
 export function resetClock(): void {
   offsetMs = 0;
+  bestRoundTripMs = Infinity;
 }
 
 export type ClockSync = { ok: true; offsetMs: number } | { ok: false; offsetMs: number };
 
 export const MAX_SYNC_ROUND_TRIP_MS = 5000;
+
+// A slow round trip only locates the server time to within half its length, so it can't improve on a faster one.
+export function isBetterOffset(measured: number, roundTripMs: number, current: number, bestMs: number): boolean {
+  return roundTripMs <= bestMs || Math.abs(measured - current) > roundTripMs / 2;
+}
 
 // Device clocks can be minutes out; live timers subtract a server start time, so they need the server's "now".
 export async function syncClock(client: BabbleClient): Promise<number> {
@@ -38,6 +55,11 @@ export async function trySyncClock(client: BabbleClient): Promise<ClockSync> {
   if (error || typeof data !== 'string' || receivedAt - sentAt > MAX_SYNC_ROUND_TRIP_MS) {
     return { ok: false, offsetMs };
   }
-  offsetMs = computeClockOffset(sentAt, data, receivedAt);
+  const measured = computeClockOffset(sentAt, data, receivedAt);
+  const roundTripMs = receivedAt - sentAt;
+  if (isBetterOffset(measured, roundTripMs, offsetMs, bestRoundTripMs)) {
+    offsetMs = measured;
+    bestRoundTripMs = roundTripMs;
+  }
   return { ok: true, offsetMs };
 }

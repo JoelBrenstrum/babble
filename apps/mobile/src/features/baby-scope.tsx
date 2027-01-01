@@ -3,7 +3,13 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { MemberTonesProvider } from '@/components/avatar';
 import { useBabble } from '@/lib/babble';
 import { localDeviceName } from '@/lib/device-name';
-import { refreshEvents, useAutoEndStaleSessions, useDeviceNameSync, useRealtimeEvents } from '@babble/api/react';
+import {
+  refreshEvents,
+  useAutoEndStaleSessions,
+  useDeviceNameSync,
+  useRealtimeEvents,
+  useSessionSync,
+} from '@babble/api/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useForegroundCount } from '@/lib/foreground';
 import { useCanLog } from '@/lib/use-can-log';
@@ -39,6 +45,7 @@ function BabyEffects({ babyId, logging }: { babyId: string; logging: boolean }) 
   const queryClient = useQueryClient();
   const foregrounds = useForegroundCount();
   useRealtimeEvents(client, babyId, foregrounds);
+  useSessionSync(client, babyId);
   useAutoEndStaleSessions(client, babyId, { recheckKey: foregrounds, enabled: logging });
   useEffect(() => {
     if (foregrounds > 0) void refreshEvents(queryClient, babyId);

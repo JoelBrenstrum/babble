@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clock, computeClockOffset, resetClock, syncClock, trySyncClock } from './clock';
+import {
+  clock,
+  computeClockOffset,
+  elapsedSinceDeviceTime,
+  isBetterOffset,
+  resetClock,
+  syncClock,
+  trySyncClock,
+} from './clock';
 import { fakeClient } from './test-utils';
 
 afterEach(() => {
-  clock.setOffset(0);
+  resetClock();
   vi.useRealTimers();
 });
 
@@ -44,6 +52,39 @@ describe('trySyncClock', () => {
     clock.setOffset(5000);
     const { client } = fakeClient(() => ({ status: 500, body: { message: 'down' } }));
     expect(await trySyncClock(client)).toEqual({ ok: false, offsetMs: 5000 });
+  });
+});
+
+describe('isBetterOffset', () => {
+  it('takes a faster round trip', () => {
+    expect(isBetterOffset(1000, 100, 1040, 200)).toBe(true);
+  });
+
+  it('ignores a slow round trip that agrees with what is known', () => {
+    expect(isBetterOffset(3000, 4000, 1040, 100)).toBe(false);
+  });
+
+  it('takes a slow round trip that proves the device clock has moved', () => {
+    expect(isBetterOffset(60_000, 4000, 1040, 100)).toBe(true);
+  });
+});
+
+describe('tappedAt', () => {
+  it('leaves the time to the server until the clock has synced', async () => {
+    vi.useFakeTimers({ now: new Date('2026-10-06T10:00:00Z'), toFake: ['Date'] });
+    expect(clock.tappedAt()).toBeUndefined();
+    await syncClock(fakeClient(() => ({ body: '2026-10-06T10:02:00Z' })).client);
+    expect(clock.tappedAt()).toBe('2026-10-06T10:02:00.000Z');
+  });
+});
+
+describe('elapsedSinceDeviceTime', () => {
+  it('measures from a device timestamp and never goes negative', () => {
+    vi.useFakeTimers({ now: new Date('2026-10-06T10:00:00Z'), toFake: ['Date'] });
+    clock.setOffset(120_000);
+    const tapped = Date.now() - 3000;
+    expect(elapsedSinceDeviceTime(tapped, clock.now())).toBe(3000);
+    expect(elapsedSinceDeviceTime(Date.now() + 500, clock.now())).toBe(0);
   });
 });
 

@@ -20,7 +20,7 @@ import { useResumeCount } from '#/lib/resume';
 import { readStorage, storageKeys } from '#/lib/storage';
 import { DeviceNameProvider } from '#/features/device-name-context';
 import { NapPromptProvider } from '#/features/nap-prompt';
-import { useAutoEndStaleSessions, useRealtimeEvents } from '@babble/api/react';
+import { useAutoEndStaleSessions, useRealtimeEvents, useSessionSync } from '@babble/api/react';
 import { useNightTheme } from '#/lib/use-night-theme';
 import { useSelectBaby } from '#/lib/use-select-baby';
 
@@ -71,6 +71,7 @@ function AppLayout() {
   const selectBaby = useSelectBaby();
   const pathname = useLocation({ select: (location) => location.pathname });
   useRealtimeEvents(babble.client, baby.id, useResumeCount());
+  useSessionSync(babble.client, baby.id);
   useRefreshWhenFamiliesChange(families);
   useAutoEndStaleSessions(babble.client, baby.id, { enabled: loggable });
   const running = useQuery(runningEventsQuery(babble.client, baby.id)).data ?? [];
