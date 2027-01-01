@@ -95,6 +95,32 @@ describe('typicalDay', () => {
     expect(typicalDay(days(3), new Date(at(4, '08:00')), aged)?.learned).toBe(true);
   });
 
+  const windowsOf = (events: BabyEvent[]) =>
+    typicalDay(events, new Date(at(5, '15:00')), options)?.windows?.byOrder.map((length) => length && length / M);
+
+  it('learns the wake window before each nap', () => {
+    expect(windowsOf(days(4))).toEqual([95, 95, 95, 95, null]);
+  });
+
+  it('counts a nap split by a short wake-up as one', () => {
+    const split = days(4).flatMap((event) =>
+      event.id.endsWith('-0')
+        ? [
+            { ...event, endedAt: event.startedAt.replace('08:35', '08:50') },
+            { ...event, id: `${event.id}b`, startedAt: event.startedAt.replace('08:35', '09:00') },
+          ]
+        : event,
+    );
+    expect(windowsOf(split)).toEqual([95, 95, 95, 95, null]);
+  });
+
+  it('keeps an early wake-up with the day it starts', () => {
+    const early = days(4).map((event) =>
+      event.id.startsWith('night') ? { ...event, endedAt: event.endedAt!.replace('07:00', '05:30') } : event,
+    );
+    expect(windowsOf(early)).toEqual([185, 95, 95, 95, null]);
+  });
+
   it('falls back to the age guide until enough sleep is logged', () => {
     const few = [sleep('nap', at(4, '10:00'), at(4, '10:30'))];
     expect(typicalDay(few, new Date(at(5, '15:00')), { ...options, ageMonths: 5.5 })).toMatchObject({
@@ -372,6 +398,13 @@ describe('bedtimePlanView', () => {
     });
     expect(view.unchanged?.rows.at(-1)).toMatchObject({ kind: 'bed', time: '8:50 pm' });
     expect(view.rows.at(-1)).toMatchObject({ kind: 'bed', time: '8:30 pm' });
+  });
+
+  it('never asks for an earlier wake-up just because the time was rounded', () => {
+    const view = viewAt(napping('15:17', '15:30'), '15:30');
+    expect(view.summary.title).toBe('Likely awake around 4:00 pm');
+    expect(view.rows[1]!.title).toBe('Likely awake');
+    expect(view.unchanged?.rows[1]!.title).toBe('Likely awake');
   });
 
   it('says when no changes are needed', () => {

@@ -31,7 +31,6 @@ export interface PredictionBaby {
   timeZone: string;
   birthDate?: string | null;
   night?: NightSettings | null;
-  dayStartMinutes?: number;
 }
 
 export function predictionSince(now: Date): string {

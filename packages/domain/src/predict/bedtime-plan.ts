@@ -3,17 +3,11 @@ import type { BabyEvent } from '../events/types';
 import { formatDuration } from '../format/duration';
 import { DEFAULT_NIGHT_END_MINUTES, DEFAULT_NIGHT_START_MINUTES } from '../format/time-of-day';
 import { ageInMonths } from '../growth/growth';
-import {
-  insightDays,
-  sleepSpans as loggedSleep,
-  typicalWakeWindows,
-  wakeWindows as loggedWakeWindows,
-  weekSplit,
-} from '../stats/insights';
+import { insightDays, typicalWakeWindows, wakeWindows as loggedWakeWindows, weekSplit } from '../stats/insights';
 import { median } from '../stats/maths';
 import { HOUR_MS, MINUTE_MS, MINUTES_PER_DAY } from '../time/constants';
 import { dayKeyFor, formatTimeOfDay, localInstant, minutesOfDay, shiftDay } from '../time/local-time';
-import { isWithinNight, type NightSettings } from '../time/night';
+import { isWithinNight, nightEndOffsetMinutes, type NightSettings } from '../time/night';
 import { fractionOf, type TimeWindow } from '../time/windows';
 import { priorsForAge } from './age-priors';
 import { daySleeps, idealDay, isNightSleep, pairInOrder, sleepSpans, type DaySleeps } from './bedtime-day';
@@ -138,10 +132,14 @@ function offsetFrom(minutes: number, reference: number): number {
   return ((((minutes - reference + half) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY) - half;
 }
 
+function middleOfNight(night: NightSettings): number {
+  return Math.floor((night.nightStartMinutes + nightEndOffsetMinutes(night)) / 2) % MINUTES_PER_DAY;
+}
+
 export function typicalDay(
   events: readonly BabyEvent[],
   now: Date,
-  options: { timeZone: string; night: NightSettings; ageMonths: number | null; dayStartMinutes?: number },
+  options: { timeZone: string; night: NightSettings; ageMonths: number | null },
 ): TypicalDay | null {
   const { timeZone, night } = options;
   const rhythm = learnRhythm(events, now, options);
@@ -168,14 +166,17 @@ export function typicalDay(
   const wakeWindowMs = learned ? median(wakeWindows) : (priors?.wakeToSleep.mid ?? null);
   const napMs = learned ? median(naps) : (priors?.sleepLength.mid ?? null);
   if (wakeWindowMs === null || napMs === null) return null;
-  const settings = { timeZone, dayStartMinutes: options.dayStartMinutes ?? 0, ...night };
-  const { recent } = weekSplit(insightDays(dayKeyFor(now.toISOString(), timeZone, settings.dayStartMinutes)));
+  // Starting the day in the middle of the night keeps an early wake-up in the same day as the naps after it.
+  const dayStartMinutes = middleOfNight(night);
+  const { recent } = weekSplit(insightDays(dayKeyFor(now.toISOString(), timeZone, dayStartMinutes)));
+  const sleeps = sleepSpans(events, now).map(({ start, end }) => ({ start, end: end ?? now.getTime() }));
+  const windows = typicalWakeWindows(loggedWakeWindows(sleeps, { timeZone, dayStartMinutes, ...night }), recent);
   const morningOffset = mornings.size >= MIN_SAMPLES ? median([...mornings.values()])! : 0;
   return {
     wakeWindowMs: rounded(wakeWindowMs),
     napMs: rounded(napMs),
     napLengths: learned ? naps : [],
-    windows: learned ? typicalWakeWindows(loggedWakeWindows(loggedSleep(events, now), settings), recent) : null,
+    windows: learned ? windows : null,
     morningMinutes: night.nightEndMinutes + Math.round(morningOffset),
     learned,
   };
@@ -324,14 +325,14 @@ export function bedtimePlan(
   baby: PredictionBaby,
   windDownMinutes: number = DEFAULT_WIND_DOWN_MINUTES,
 ): BedtimePlan | null {
-  const { timeZone, dayStartMinutes } = baby;
+  const { timeZone } = baby;
   const night = baby.night ?? {
     nightStartMinutes: DEFAULT_NIGHT_START_MINUTES,
     nightEndMinutes: DEFAULT_NIGHT_END_MINUTES,
   };
   const ageMonths = baby.birthDate ? ageInMonths(baby.birthDate, now.toISOString(), timeZone) : null;
   if (!isRoutineAge(ageMonths)) return null;
-  const usual = typicalDay(events, now, { timeZone, night, ageMonths, dayStartMinutes });
+  const usual = typicalDay(events, now, { timeZone, night, ageMonths });
   if (!usual) return null;
 
   const nowMs = now.getTime();
@@ -484,7 +485,8 @@ export function bedtimePlanView(
   const after = plan.steps.slice(1);
   const focusMs = Date.parse(focus.at);
   const anyTime = focusMs - nowMs < MINUTE_MS;
-  const trimmedWake = focus.kind === 'awake' && plan.likelyWake !== null && focusMs < Date.parse(plan.likelyWake);
+  const trimmedWake =
+    focus.kind === 'awake' && plan.likelyWake !== null && Date.parse(plan.likelyWake) - focusMs >= ROUND_TO_MS;
 
   const wakeHint = (): string | null => {
     if (trimmedWake) {

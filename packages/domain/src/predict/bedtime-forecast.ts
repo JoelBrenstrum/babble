@@ -62,8 +62,8 @@ export function shortNapLimit(napsInDay: number): number {
 }
 
 export function wakeWindowFor(usual: UsualSleep, order: number, beforeBed: boolean): number {
-  const own = usual.windows?.byOrder[order - 1] ?? usual.wakeWindowMs;
-  return beforeBed ? (usual.windows?.beforeBed ?? own) : own;
+  const own = beforeBed ? usual.windows?.beforeBed : usual.windows?.byOrder[order - 1];
+  return own ?? usual.wakeWindowMs;
 }
 
 export function wakeWindowsFor(usual: UsualSleep, naps: number): number[] {

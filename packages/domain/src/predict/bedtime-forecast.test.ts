@@ -176,6 +176,10 @@ describe('her own wake windows', () => {
     expect(wakeWindowsFor(own, 4).map((length) => length / M)).toEqual([100, 105, 95, 110, 116]);
   });
 
+  it('uses the overall one before bed until there are enough bedtimes', () => {
+    expect(wakeWindowsFor({ ...own, windows: { ...windows, beforeBed: null } }, 1).at(-1)).toBe(95 * M);
+  });
+
   it('plans each step with the wake window for its place in the day', () => {
     expect(forecast('awake', '07:00', '07:05', own).untouched.slice(0, 3)).toEqual([
       'asleep 08:40',
