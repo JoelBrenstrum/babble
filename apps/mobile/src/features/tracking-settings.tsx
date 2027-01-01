@@ -30,10 +30,12 @@ export function BabyTrackingSettings({
   client,
   babyId,
   disabled,
+  bedtimePlan = false,
 }: {
   client: BabbleClient;
   babyId: string;
   disabled: boolean;
+  bedtimePlan?: boolean;
 }) {
   const queryClient = useQueryClient();
   const settings = useQuery(babySettingsQuery(client, babyId)).data;
@@ -108,6 +110,39 @@ export function BabyTrackingSettings({
           Sleep in this window counts as night sleep; the rest are naps. Dark at night follows it too.
         </Text>
       </View>
+      {bedtimePlan && (
+        <View className="gap-2">
+          <Text className="font-semibold text-label text-ink">Bedtime plan</Text>
+          <Segmented<'show' | 'hide'>
+            value={settings.bedtime_plan_enabled ? 'show' : 'hide'}
+            onChange={(choice) => save({ bedtime_plan_enabled: choice === 'show' })}
+            options={[
+              { value: 'show', label: 'Show' },
+              { value: 'hide', label: 'Hide' },
+            ]}
+          />
+          <Text className="font-sans text-meta text-ink-2">
+            Tracks the day against bedtime, which is when night starts, and suggests nap and wake times on Home, Sleep
+            and Timeline.
+          </Text>
+          {settings.bedtime_plan_enabled && (
+            <View className="mt-2 gap-1">
+              <Stepper
+                label="Wind down before bed"
+                unit="min"
+                step={5}
+                min={0}
+                max={120}
+                value={settings.wind_down_minutes}
+                onChange={(value) => value !== null && save({ wind_down_minutes: value })}
+              />
+              <Text className="font-sans text-meta text-ink-2">
+                Home shows a reminder this long before bedtime. Set it to 0 for no reminder.
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
       {error && <StatusMessage tone="danger">{error}</StatusMessage>}
     </Card>
   );

@@ -1,4 +1,5 @@
 import type { BabyEvent, Units } from '../events/types';
+import { ordinal } from '../format/ordinal';
 import { formatLength, formatWeight, GRAMS_PER_POUND, MM_PER_INCH } from '../format/units';
 import { calendarDayMs, dayKeyFor, formatShortDate, shiftDay } from '../time/local-time';
 import { WHO_LMS } from './who-lms';
@@ -66,19 +67,7 @@ export function zForPercentile(percentile: number): number {
 export function formatPercentile(percentile: number): string {
   if (percentile < 1) return 'below 1st';
   if (percentile > 99) return 'above 99th';
-  const rounded = Math.round(percentile);
-  const tens = rounded % 100;
-  const suffix =
-    tens >= 11 && tens <= 13
-      ? 'th'
-      : rounded % 10 === 1
-        ? 'st'
-        : rounded % 10 === 2
-          ? 'nd'
-          : rounded % 10 === 3
-            ? 'rd'
-            : 'th';
-  return `${rounded}${suffix}`;
+  return ordinal(Math.round(percentile));
 }
 
 const inches = (cm: number) => (cm * 10) / MM_PER_INCH;

@@ -9,9 +9,15 @@ const SCRIM: Record<ModalSheetVariant, string> = {
   chair: 'absolute inset-0 bg-scrim/55',
 };
 
+export type ModalSheetPadding = 'roomy' | 'snug';
+
+const PADDING: Record<ModalSheetPadding, string> = {
+  roomy: 'gap-4 p-6 pb-[calc(env(safe-area-inset-bottom)+24px)] md:pb-6',
+  snug: 'gap-2.5 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] md:pt-4 md:pb-4',
+};
+
 const PANEL: Record<ModalSheetVariant, string> = {
-  bottom:
-    'flex w-full flex-col gap-4 rounded-t-sheet bg-raised p-6 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-sheet outline-none md:rounded-sheet md:pb-6',
+  bottom: 'flex w-full flex-col rounded-t-sheet bg-raised shadow-sheet outline-none md:rounded-sheet',
   chair:
     'absolute inset-x-[3cqmin] top-[5cqmin] bottom-[3cqmin] box-border flex flex-col gap-[3cqmin] rounded-[6cqmin] bg-raised p-[4cqmin] shadow-sheet outline-none',
 };
@@ -23,6 +29,7 @@ export function ModalSheet({
   portal = variant === 'bottom',
   initialFocus,
   wide = false,
+  padding = 'roomy',
   className,
   onClose,
   children,
@@ -33,6 +40,7 @@ export function ModalSheet({
   portal?: boolean;
   initialFocus?: RefObject<HTMLElement | null>;
   wide?: boolean;
+  padding?: ModalSheetPadding;
   className?: string;
   onClose: () => void;
   children: ReactNode;
@@ -62,7 +70,11 @@ export function ModalSheet({
         aria-labelledby={labelledBy}
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
-        className={cn(PANEL[variant], variant === 'bottom' && (wide ? 'max-w-5xl' : 'max-w-md'), className)}
+        className={cn(
+          PANEL[variant],
+          variant === 'bottom' && [PADDING[padding], wide ? 'max-w-5xl' : 'max-w-md'],
+          className,
+        )}
       >
         {variant === 'bottom' && <span className="mx-auto h-1.5 w-10 rounded-full bg-line-strong md:hidden" />}
         {children}

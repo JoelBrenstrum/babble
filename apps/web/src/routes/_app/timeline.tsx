@@ -1,9 +1,12 @@
 import {
+  bedtimePlanBlocks,
+  bedtimePlanView,
   comparisonToggleLabel,
   dayRhythmCards,
   filterLayout,
   parseTimelineLanes,
   shownLanes,
+  predictedBesidePlan,
   predictedLayout,
   predictionText,
   weekSummaryStrip,
@@ -14,6 +17,8 @@ import {
 } from '@babble/domain';
 import { familyHasFeature } from '@babble/config';
 import {
+  useBedtimePlan,
+  useBedtimePlanHiding,
   useDayComparison,
   useDayRhythm,
   useNow,
@@ -29,6 +34,7 @@ import { useState } from 'react';
 import { Segmented } from '#/components/ui/segmented';
 import { PageSpinner } from '#/components/ui/spinner';
 import { NoticeChips } from '#/components/ui/notice-chips';
+import { BedtimePlanLine } from '#/features/bedtime-plan';
 import { sleepNotice } from '#/features/status-notices';
 import { PlusBadge, PlusDialog } from '#/features/plus-dialog';
 import { CompareButton } from '#/features/timeline/compare-button';
@@ -57,7 +63,7 @@ export const Route = createFileRoute('/_app/timeline')({
 });
 
 function TimelinePage() {
-  const { babble, baby, family } = Route.useRouteContext();
+  const { babble, baby, family, canLog } = Route.useRouteContext();
   const { view = 'day', date, compare, show } = Route.useSearch();
   const lanes = shownLanes(show);
   const navigate = useNavigate({ from: Route.fullPath });
@@ -77,8 +83,14 @@ function TimelinePage() {
   const prediction = usePrediction(babble.client, babble.config.billingEnabled, baby, family, now);
   const step = TIMELINE_SPAN[view];
   const showsToday = view === 'day' && range.dayKey === range.todayKey;
-  const predicted =
+  const plan = useBedtimePlan(babble.client, babble.config.billingEnabled, baby, family, now, showsToday);
+  const planHiding = useBedtimePlanHiding(babble.client, babble.config.billingEnabled, baby, family, plan, now, canLog);
+  const planView = showsToday ? bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name }) : null;
+  const planned =
+    showsToday && model?.view === 'day' ? bedtimePlanBlocks(plan, model.day.window, now, baby.timezone) : [];
+  const likely =
     showsToday && model?.view === 'day' ? predictedLayout(prediction, model.day.window, now, baby.timezone) : null;
+  const predicted = predictedBesidePlan(likely, planned);
   const predictionLine = showsToday ? predictionText(prediction, now, baby.timezone) : null;
   const plus = babble.config.billingEnabled;
   const [pitching, setPitching] = useState(false);
@@ -225,17 +237,25 @@ function TimelinePage() {
           units={units}
           timeZone={baby.timezone}
           predicted={predicted}
+          planned={planned}
           rhythm={rhythm && model.view === 'day' ? dayRhythmCards(rhythm, showsToday) : []}
           currentLabel={model.view === 'day' ? range.rangeLabel : 'Last 24h'}
           comparison={comparing ? ((model.view === 'day' ? comparison : rolling) ?? 'loading') : null}
           plusBadge={plus}
-          before={predictionLine && <NoticeChips notices={[sleepNotice(predictionLine, plus)]} />}
+          before={
+            <>
+              {predictionLine && <NoticeChips notices={[sleepNotice(predictionLine, plus)]} />}
+              {planView && <BedtimePlanLine view={planView} hiding={planHiding} plus={plus} />}
+            </>
+          }
           after={
             predicted &&
-            (predicted.sleep.length > 0 || predicted.feeds.length > 0) && (
+            (predicted.sleep.length > 0 || predicted.feeds.length > 0 || planned.length > 0) && (
               <p className="flex items-center gap-2 text-caption text-ink-3">
                 {plus && <PlusBadge />}
-                Dashed blocks show likely sleeps and feeds for the next few hours.
+                {planned.length > 0
+                  ? 'Dashed blocks show the bedtime plan and likely feeds for the next few hours.'
+                  : 'Dashed blocks show likely sleeps and feeds for the next few hours.'}
               </p>
             )
           }

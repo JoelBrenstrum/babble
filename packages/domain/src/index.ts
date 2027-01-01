@@ -174,6 +174,24 @@ export {
 } from './predict/predicted-view';
 export { ROUTINE_AGE_WEEKS, wakeWindowText, type WakeWindow } from './predict/wake-window';
 export {
+  bedtimePlan,
+  bedtimePlanBlocks,
+  bedtimePlanView,
+  DEFAULT_WIND_DOWN_MINUTES,
+  isPlanHidden,
+  planDay,
+  planHiddenUntil,
+  planMorning,
+  plannedTextShift,
+  predictedBesidePlan,
+  windDownText,
+  type BedtimePlan,
+  type BedtimePlanRow,
+  type BedtimePlanView,
+  type BedtimeRowKind,
+  type PlannedBlock,
+} from './predict/bedtime-plan';
+export {
   barAnchor,
   barLines,
   barReadout,

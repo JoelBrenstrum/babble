@@ -12,7 +12,7 @@ import {
   authorName,
 } from '@babble/api';
 import { useAsyncAction } from '@babble/api/react';
-import { canAddBaby, planSummary } from '@babble/config';
+import { canAddBaby, familyHasFeature, planSummary } from '@babble/config';
 import { settingsGroups, settingsLockedNote, type SettingsGroup, type SettingsGroupId } from '@babble/domain';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -79,7 +79,12 @@ export default function SettingsTab() {
             />
           </Card>
           <BabySection key={baby.id} baby={baby} disabled={!admin} />
-          <BabyTrackingSettings client={client} babyId={baby.id} disabled={!admin} />
+          <BabyTrackingSettings
+            client={client}
+            babyId={baby.id}
+            disabled={!admin}
+            bedtimePlan={familyHasFeature(config.billingEnabled, family.plan, 'predictions')}
+          />
           <CustomEventSettings client={client} babyId={baby.id} disabled={!canLog(family, session.user.id)} />
           <ExportData client={client} family={family} baby={baby} scope="baby" />
         </SettingsGroupSection>
