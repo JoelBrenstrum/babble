@@ -49,6 +49,7 @@ export type Database = {
       };
       baby_settings: {
         Row: {
+          asleep_prompt_enabled: boolean;
           baby_id: string;
           feed_reminder_at_night: boolean;
           feed_reminder_enabled: boolean;
@@ -59,6 +60,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          asleep_prompt_enabled?: boolean;
           baby_id: string;
           feed_reminder_at_night?: boolean;
           feed_reminder_enabled?: boolean;
@@ -69,6 +71,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          asleep_prompt_enabled?: boolean;
           baby_id?: string;
           feed_reminder_at_night?: boolean;
           feed_reminder_enabled?: boolean;

@@ -1,4 +1,4 @@
-import { nightOf, summariseDay, type DaySummary } from '../events/day-summary';
+import { daysWithNappies, nightOf, summariseDay, type DaySummary } from '../events/day-summary';
 import { nextBreastSide } from '../events/feed-rules';
 import type { BabyEvent, PooColour, Units } from '../events/types';
 import { formatDuration, formatDurationShort, formatPerDay } from '../format/duration';
@@ -268,14 +268,14 @@ export function listStrip(kind: StripKind, events: readonly BabyEvent[], context
       const dirty = todayItem(
         'Dirty today',
         String(today.dirty),
-        average((day) => day.dirty),
+        mean(daysWithNappies(past), (day) => day.dirty),
       );
       return [
         since,
         todayItem(
           'Wet today',
           String(today.wet),
-          average((day) => day.wet),
+          mean(daysWithNappies(past), (day) => day.wet),
         ),
         lastPoo ? { ...dirty, swatch: lastPoo.details.pooColours[0] } : dirty,
       ];

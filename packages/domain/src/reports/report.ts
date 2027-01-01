@@ -112,6 +112,7 @@ interface SeriesPlan {
   measure: Measure;
   aggregate: Aggregate;
   samples: Sample[];
+  loggedDays: ReadonlySet<string> | null;
 }
 
 function splitTone(key: SplitKey, value: string, index: number): string {
@@ -138,6 +139,30 @@ function collectSamples(
       sample.at < range.end.getTime() &&
       passesFilters(sample, spec.filters, settings),
   );
+}
+
+function loggedDaysFor(
+  measure: Measure,
+  events: readonly BabyEvent[],
+  keys: readonly string[],
+  settings: ReportSettings,
+): ReadonlySet<string> | null {
+  if (!measure.skipUnloggedDays) return null;
+  const inRange = new Set(keys);
+  return new Set(
+    events
+      .filter((event) => !event.deletedAt && measure.types.includes(event.type))
+      .map((event) => dayKeyFor(event.startedAt, settings.timeZone, settings.dayStartMinutes))
+      .filter((key) => inRange.has(key)),
+  );
+}
+
+function daysInBuckets(plan: SeriesPlan, buckets: Bucketing, bucket: ReportSpec['bucket']): number[] {
+  if (!plan.loggedDays) return buckets.defs.map((def) => def.days);
+  if (bucket === 'hour') return buckets.defs.map(() => plan.loggedDays!.size);
+  const days = buckets.defs.map(() => 0);
+  for (const key of plan.loggedDays) days[buckets.indexOfDay(key)]! += 1;
+  return days;
 }
 
 function splitSeries(spec: ReportSpec, plan: SeriesPlan, settings: ReportSettings): SeriesPlan[] {
@@ -181,7 +206,12 @@ function splitSeries(spec: ReportSpec, plan: SeriesPlan, settings: ReportSetting
   return plans;
 }
 
-function bucketValues(plan: SeriesPlan, buckets: Bucketing, perDayScale: boolean): (number | null)[] {
+function bucketValues(
+  plan: SeriesPlan,
+  buckets: Bucketing,
+  bucket: ReportSpec['bucket'],
+  perDayScale: boolean,
+): (number | null)[] {
   const perBucket: number[][] = buckets.defs.map(() => []);
   const lastAt: number[] = buckets.defs.map(() => -Infinity);
   const lastValue: number[] = buckets.defs.map(() => 0);
@@ -202,10 +232,13 @@ function bucketValues(plan: SeriesPlan, buckets: Bucketing, perDayScale: boolean
       }
     }
   }
-  return buckets.defs.map((def, index) => {
+  const days = daysInBuckets(plan, buckets, bucket);
+  return buckets.defs.map((_, index) => {
     const value = aggregateValues(perBucket[index]!, plan.aggregate, lastValue[index]);
     if (value === null) return null;
-    return perDayScale && plan.measure.perDay && plan.aggregate === 'sum' && def.days > 0 ? value / def.days : value;
+    return perDayScale && plan.measure.perDay && plan.aggregate === 'sum' && days[index]! > 0
+      ? value / days[index]!
+      : value;
   });
 }
 
@@ -226,12 +259,14 @@ function seriesTotals(
   plan: SeriesPlan,
   buckets: Bucketing,
   finished: Bucketing,
-  days: number,
+  finishedKeys: readonly string[],
 ): { total: number | null; sum: number | null } {
   if (plan.aggregate === 'sum' || plan.aggregate === 'count') {
     const sum = sumWithin(plan, buckets);
-    const total = plan.measure.perDay && days > 0 ? sumWithin(plan, finished) / days : sum;
-    return { total, sum };
+    if (!plan.measure.perDay) return { total: sum, sum };
+    const { loggedDays } = plan;
+    const days = loggedDays ? finishedKeys.filter((key) => loggedDays.has(key)).length : finishedKeys.length;
+    return { total: days > 0 ? sumWithin(plan, finished) / days : null, sum };
   }
   const values = plan.samples.filter((sample) => buckets.indexOfInstant(sample.at) >= 0).map((sample) => sample.value);
   const ordered = [...plan.samples].sort((a, b) => a.at - b.at);
@@ -243,11 +278,11 @@ function buildSeries(
   buckets: Bucketing,
   spec: ReportSpec,
   finished: Bucketing,
-  days: number,
+  finishedKeys: readonly string[],
   perDayScale: boolean,
 ): { defs: BucketDef[]; series: ReportSeriesResult[] } {
   let defs = buckets.defs;
-  let columns = plans.map((plan) => bucketValues(plan, buckets, perDayScale));
+  let columns = plans.map((plan) => bucketValues(plan, buckets, spec.bucket, perDayScale));
   if (spec.options.emptyDays === false && spec.bucket !== 'hour' && spec.bucket !== 'weekday') {
     const keep = defs.map((_, index) => columns.some((values) => (values[index] ?? 0) !== 0));
     defs = defs.filter((_, index) => keep[index]);
@@ -258,8 +293,12 @@ function buildSeries(
     if (spec.options.cumulative && (spec.bucket === 'day' || spec.bucket === 'week' || spec.bucket === 'month')) {
       values = cumulative(values);
     }
+    const { loggedDays } = plan;
+    const averaged = loggedDays
+      ? values.map((value, index) => (loggedDays.has(defs[index]!.key) ? value : null))
+      : values;
     const average =
-      spec.options.average && spec.bucket === 'day' ? rollingAverage(values, spec.options.average) : undefined;
+      spec.options.average && spec.bucket === 'day' ? rollingAverage(averaged, spec.options.average) : undefined;
     return {
       key: plan.key,
       label: plan.label,
@@ -269,7 +308,7 @@ function buildSeries(
       perDay: plan.measure.perDay && plan.aggregate === 'sum',
       values,
       ...(average ? { average } : {}),
-      ...seriesTotals(plan, buckets, finished, days),
+      ...seriesTotals(plan, buckets, finished, finishedKeys),
       count: plan.samples.filter((sample) => buckets.indexOfInstant(sample.at) >= 0 || plan.measure.interval).length,
     };
   });
@@ -485,14 +524,15 @@ export function runReport(
       measure,
       aggregate: series.aggregate ?? measure.aggregate,
       samples: collectSamples(spec, measure, events, now, settings, range, nights, knownFoods),
+      loggedDays: loggedDaysFor(measure, events, keys, settings),
     }));
     const plans = spec.splitBy && basePlans[0] ? splitSeries(spec, basePlans[0], settings) : basePlans;
     const buckets = bucketing(spec.bucket, keys, settings);
-    const finishedKeys = keys.filter((key) => key < todayKey);
-    const finished = finishedKeys.length ? bucketing('day', finishedKeys, settings) : buckets;
-    const finishedDays = finishedKeys.length || keys.length;
-    const built = buildSeries(plans, buckets, spec, finished, finishedDays, spec.bucket !== 'day');
-    return { keys, plans, buckets, series: built.series, defs: built.defs, finishedDays };
+    const past = keys.filter((key) => key < todayKey);
+    const finishedKeys = past.length ? past : keys;
+    const finished = past.length ? bucketing('day', past, settings) : buckets;
+    const built = buildSeries(plans, buckets, spec, finished, finishedKeys, spec.bucket !== 'day');
+    return { keys, plans, buckets, series: built.series, defs: built.defs, finishedDays: finishedKeys.length };
   };
 
   const current = compute(dayKeys);

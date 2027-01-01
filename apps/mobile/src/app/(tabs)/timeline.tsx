@@ -30,6 +30,7 @@ import {
   useTimelineMarkers,
   useTimelineModel,
   useUnits,
+  useUsualBreastTime,
 } from '@babble/api/react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react-native';
@@ -140,6 +141,14 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
     dayKey,
     now,
     enabled: view === 'day' && !insightsLocked,
+  });
+  const usualBreast = useUsualBreastTime({
+    client,
+    babyId: baby.id,
+    baby,
+    todayKey,
+    now,
+    enabled: view === 'day' && dayKey === todayKey && !insightsLocked,
   });
   const openDay = (key: string) => {
     setDate(key);
@@ -326,7 +335,7 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
             {!comparing && (
               <DayTotals
                 cards={[
-                  ...dayTotalCards(model.day.summary, units, baby.timezone),
+                  ...dayTotalCards(model.day.summary, units, baby.timezone, usualBreast),
                   ...(rhythm ? dayRhythmCards(rhythm, dayKey === todayKey) : []),
                 ]}
               />

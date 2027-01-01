@@ -17,6 +17,7 @@ const mockSettings: BabySettings = {
   feed_reminder_interval_min: null,
   feed_reminder_at_night: true,
   nappy_prompt: 'feed_start',
+  asleep_prompt_enabled: true,
   updated_at: '2026-10-01T00:00:00Z',
 };
 
@@ -62,5 +63,17 @@ describe('BabyTrackingSettings', () => {
     expect(await screen.findByText('Reminders and night')).toBeTruthy();
     expect(screen.queryByText('Units')).toBeNull();
     expect(screen.queryByText('Ignore gaps shorter than')).toBeNull();
+  });
+
+  it('can stop asking whether the baby is asleep', async () => {
+    mockUpdateBabySettings.mockResolvedValue({ ...mockSettings, asleep_prompt_enabled: false });
+    await render(wrap(<BabyTrackingSettings client={fixtureClient} babyId={sampleBaby.id} disabled={false} />));
+    expect(await screen.findByText("Ask if they're asleep")).toBeTruthy();
+    await fireEvent.press(screen.getAllByText("Don't ask").at(-1)!);
+    await waitFor(() =>
+      expect(mockUpdateBabySettings).toHaveBeenCalledWith(fixtureClient, sampleBaby.id, {
+        asleep_prompt_enabled: false,
+      }),
+    );
   });
 });

@@ -141,6 +141,7 @@ export {
   type SessionMerge,
 } from './events/merge-sessions';
 export {
+  ASLEEP_PROMPT_OPTIONS,
   NAPPY_PROMPT_LABELS,
   NAPPY_PROMPT_OPTIONS,
   promptsForSessionEvent,
@@ -308,6 +309,7 @@ export {
   rollingComparison,
   type DayComparison,
 } from './timeline/day-comparison';
+export { usualBreastTime, usualBreastTimeWindow, type UsualBreastTime } from './timeline/usual-breast-time';
 export { statsInputs, statsOptions } from './stats/inputs';
 export { dayRhythm, dayRhythmCards, dayRhythmWindow, type DayRhythm, type GapStats } from './timeline/day-rhythm';
 export { buildChairData, type ChairBaby, type ChairFeed, type ChairViewModel } from './chair/chair-data';

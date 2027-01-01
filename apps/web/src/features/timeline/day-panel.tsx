@@ -12,6 +12,7 @@ import {
   type TimelineTick,
   type TotalCard,
   type Units,
+  type UsualBreastTime,
 } from '@babble/domain';
 import type { ReactNode } from 'react';
 import { SectionSpinner } from '#/components/ui/spinner';
@@ -49,6 +50,7 @@ export function DayPanel({
   timeZone,
   predicted = null,
   rhythm = [],
+  usualBreast = null,
   currentLabel,
   comparison = null,
   plusBadge = false,
@@ -63,6 +65,7 @@ export function DayPanel({
   timeZone: string;
   predicted?: { sleep: PredictedItem[]; feeds: PredictedItem[] } | null;
   rhythm?: TotalCard[];
+  usualBreast?: UsualBreastTime | null;
   currentLabel?: string;
   comparison?: DayComparison | 'loading' | null;
   plusBadge?: boolean;
@@ -139,7 +142,7 @@ export function DayPanel({
         {comparison && comparison !== 'loading' && (
           <DayComparisonCard comparison={comparison} currentLabel={currentLabel ?? ''} plusBadge={plusBadge} />
         )}
-        {!comparison && <DayTotals cards={[...dayTotalCards(summary, units, timeZone), ...rhythm]} />}
+        {!comparison && <DayTotals cards={[...dayTotalCards(summary, units, timeZone, usualBreast), ...rhythm]} />}
       </div>
     </div>
   );

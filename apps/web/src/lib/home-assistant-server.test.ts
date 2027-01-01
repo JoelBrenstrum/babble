@@ -35,6 +35,7 @@ const SETTINGS = {
   night_start_minutes: 1140,
   night_end_minutes: 420,
   nappy_prompt: 'off',
+  asleep_prompt_enabled: true,
   updated_at: '2026-09-01T00:00:00Z',
   units: 'metric',
   downtime_merge_threshold_sec: 15,

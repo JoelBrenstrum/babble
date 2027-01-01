@@ -11,6 +11,7 @@ import {
   useDayRhythm,
   useRollingComparison,
   useTimelineModel,
+  useUsualBreastTime,
   type TimelinePlaceholder,
 } from './use-timeline';
 
@@ -149,6 +150,37 @@ describe('useDayRhythm', () => {
     await waitFor(() => expect(result.current).not.toBeNull());
     expect(fetchEvents).toHaveBeenCalledTimes(1);
     expect(result.current).toEqual({ feedSpacing: null, wakeWindows: null, night: null, nightFeedGapMs: null });
+  });
+});
+
+describe('useUsualBreastTime', () => {
+  const props = (client: ReturnType<typeof setup>['client'], now: string, enabled: boolean) => ({
+    client,
+    babyId: sampleBaby.id,
+    baby: sampleBaby,
+    todayKey: '2026-10-12',
+    now: new Date(now),
+    enabled,
+  });
+
+  it('fetches nothing while locked', () => {
+    const { client, wrapper } = setup();
+    fetchEvents.mockClear();
+    const { result } = renderHook(() => useUsualBreastTime(props(client, '2026-10-12T03:00:00Z', false)), { wrapper });
+    expect(result.current).toBeNull();
+    expect(fetchEvents).not.toHaveBeenCalled();
+  });
+
+  it('fetches the past week once as the clock moves on', async () => {
+    const { client, wrapper } = setup();
+    fetchEvents.mockClear();
+    const { rerender } = renderHook(({ now }) => useUsualBreastTime(props(client, now, true)), {
+      wrapper,
+      initialProps: { now: '2026-10-12T03:00:00Z' },
+    });
+    await waitFor(() => expect(fetchEvents).toHaveBeenCalledTimes(1));
+    rerender({ now: '2026-10-12T03:01:00Z' });
+    expect(fetchEvents).toHaveBeenCalledTimes(1);
   });
 });
 

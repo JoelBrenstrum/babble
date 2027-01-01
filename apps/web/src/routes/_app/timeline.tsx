@@ -22,6 +22,7 @@ import {
   useTimelineMarkers,
   useTimelineModel,
   useUnits,
+  useUsualBreastTime,
 } from '@babble/api/react';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -121,6 +122,14 @@ function TimelinePage() {
     dayKey: range.dayKey,
     now,
     enabled: view === 'day' && !insightsLocked,
+  });
+  const usualBreast = useUsualBreastTime({
+    client: babble.client,
+    babyId: baby.id,
+    baby,
+    todayKey: range.todayKey,
+    now,
+    enabled: showsToday && !insightsLocked,
   });
 
   return (
@@ -225,6 +234,7 @@ function TimelinePage() {
           timeZone={baby.timezone}
           predicted={predicted}
           rhythm={rhythm && model.view === 'day' ? dayRhythmCards(rhythm, showsToday) : []}
+          usualBreast={usualBreast}
           currentLabel={model.view === 'day' ? range.rangeLabel : 'Last 24h'}
           comparison={comparing ? ((model.view === 'day' ? comparison : rolling) ?? 'loading') : null}
           plusBadge={plus}

@@ -113,11 +113,11 @@ describe('statsReport', () => {
   const figure = (card: string, label: string) =>
     report.cards.find((item) => item.key === card)!.figures.find((item) => item.label === label)!.value;
 
-  it('averages finished days only', () => {
+  it('averages finished days only, skipping days with no nappies for nappy figures', () => {
     expect(report).toMatchObject({ days: 2, todayOnly: false });
     expect(figure('sleep', 'Per day')).toBe('5h 30m');
     expect(figure('feeds', 'Per day')).toBe('1');
-    expect(figure('nappies', 'Dirty per day')).toBe('0.5');
+    expect(figure('nappies', 'Dirty per day')).toBe('1');
   });
 
   it('measures stretches, wake windows, gaps, sides and downtime', () => {

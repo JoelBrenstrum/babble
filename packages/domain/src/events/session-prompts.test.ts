@@ -106,7 +106,13 @@ describe('nappy prompt', () => {
 
 describe('promptsForSessionEvent', () => {
   const running: BabyEvent[] = [];
-  const base = { running, latest: [] as BabyEvent[], nappyTiming: 'feed_start' as const, at: NOW.toISOString() };
+  const base = {
+    running,
+    latest: [] as BabyEvent[],
+    nappyTiming: 'feed_start' as const,
+    askAsleep: true,
+    at: NOW.toISOString(),
+  };
 
   it('asks to end a running nap and about a nappy when a feed starts', () => {
     const prompts = promptsForSessionEvent({ ...base, kind: 'start', event: { type: 'breast_feed' }, running: [nap] });
@@ -161,6 +167,27 @@ describe('promptsForSessionEvent', () => {
     expect(promptsForSessionEvent({ ...base, kind: 'end', event: feed, running: [nap], nappyTiming: 'off' })).toEqual(
       [],
     );
+  });
+
+  it('does not ask whether the baby is asleep when that is turned off', () => {
+    const quiet = { ...base, askAsleep: false };
+    expect(promptsForSessionEvent({ ...quiet, kind: 'end', event: feed, nappyTiming: 'feed_end' })).toEqual([
+      { kind: 'nappy', at: base.at },
+    ]);
+    expect(promptsForSessionEvent({ ...quiet, kind: 'start', event: { type: 'bottle' } })).toEqual([
+      { kind: 'nappy', at: base.at },
+    ]);
+  });
+
+  it('still asks to end a running nap when the asleep question is off', () => {
+    const prompts = promptsForSessionEvent({
+      ...base,
+      askAsleep: false,
+      kind: 'start',
+      event: { type: 'bottle' },
+      running: [nap],
+    });
+    expect(prompts.map((prompt) => prompt.kind)).toEqual(['end-nap', 'nappy']);
   });
 
   it('has nothing to say for other session types', () => {
