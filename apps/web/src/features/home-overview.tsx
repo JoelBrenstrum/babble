@@ -1,9 +1,11 @@
+import type { BedtimePlanHiding } from '@babble/api/react';
 import type { BabyRow } from '@babble/api';
 import {
   formatDuration,
   latestMeta,
   TRACKERS,
   type BabyEvent,
+  type BedtimePlanView,
   type DaySummary,
   type FeedDueText,
   type StatusText,
@@ -15,6 +17,7 @@ import type { ReactNode } from 'react';
 import { Card } from '#/components/ui/card';
 import { NoticeChips } from '#/components/ui/notice-chips';
 import { TrackerIcon } from '#/components/ui/tracker-icon';
+import { BedtimePlanSummary, WindDownBanner } from '#/features/bedtime-plan';
 import { feedNotice, sleepNotice } from '#/features/status-notices';
 
 export interface HomeOverviewProps {
@@ -28,6 +31,9 @@ export interface HomeOverviewProps {
   feedDue?: FeedDueText | null;
   prediction?: StatusText | null;
   predictionPlus?: boolean;
+  bedtimePlan?: BedtimePlanView | null;
+  planHiding?: BedtimePlanHiding;
+  windDown?: string | null;
   canLog?: boolean;
 }
 
@@ -42,6 +48,9 @@ export function HomeOverview({
   feedDue = null,
   prediction = null,
   predictionPlus = false,
+  bedtimePlan = null,
+  planHiding,
+  windDown = null,
   canLog = true,
 }: HomeOverviewProps) {
   const notices = [feedDue && feedNotice(feedDue), prediction && sleepNotice(prediction, predictionPlus)].filter(
@@ -59,6 +68,8 @@ export function HomeOverview({
       ))}
 
       <NoticeChips notices={notices} />
+
+      {windDown && <WindDownBanner text={windDown} />}
 
       <Card className="grid grid-cols-3 divide-x divide-line">
         {[
@@ -78,35 +89,42 @@ export function HomeOverview({
           const event = latest.find((item) => item.type === tracker.key);
           const live = event?.endedAt === null && tracker.key !== 'bottle';
           return (
-            <div key={tracker.key} className="flex items-center transition-colors duration-fast hover:bg-surface">
-              <Link
-                to="/track/$type"
-                params={{ type: tracker.key }}
-                className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 focus-visible:bg-surface"
-              >
-                <TrackerIcon tracker={tracker} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-row-title font-semibold">{tracker.label}</span>
-                  <span
-                    className={
-                      live
-                        ? 'block truncate text-meta font-semibold text-primary'
-                        : 'block truncate text-meta text-ink-2'
-                    }
-                  >
-                    {latestMeta(event, now, units, baby.timezone)}
-                  </span>
-                </span>
-              </Link>
-              {canLog && (
+            <div key={tracker.key}>
+              <div className="flex items-center transition-colors duration-fast hover:bg-surface">
                 <Link
-                  to="/track/$type/new"
+                  to="/track/$type"
                   params={{ type: tracker.key }}
-                  aria-label={`Log ${tracker.label.toLowerCase()}`}
-                  className="mr-3 grid size-tap shrink-0 place-items-center rounded-full border border-line bg-raised text-ink hover:border-line-strong hover:bg-bg"
+                  className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 focus-visible:bg-surface"
                 >
-                  <Plus className="size-5" strokeWidth={2.75} />
+                  <TrackerIcon tracker={tracker} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-row-title font-semibold">{tracker.label}</span>
+                    <span
+                      className={
+                        live
+                          ? 'block truncate text-meta font-semibold text-primary'
+                          : 'block truncate text-meta text-ink-2'
+                      }
+                    >
+                      {latestMeta(event, now, units, baby.timezone)}
+                    </span>
+                  </span>
                 </Link>
+                {canLog && (
+                  <Link
+                    to="/track/$type/new"
+                    params={{ type: tracker.key }}
+                    aria-label={`Log ${tracker.label.toLowerCase()}`}
+                    className="mr-3 grid size-tap shrink-0 place-items-center rounded-full border border-line bg-raised text-ink hover:border-line-strong hover:bg-bg"
+                  >
+                    <Plus className="size-5" strokeWidth={2.75} />
+                  </Link>
+                )}
+              </div>
+              {tracker.key === 'sleep' && bedtimePlan && (
+                <div className="pr-3 pb-3 pl-4 sm:pl-[72px]">
+                  <BedtimePlanSummary view={bedtimePlan} plus={predictionPlus} hiding={planHiding} />
+                </div>
               )}
             </div>
           );

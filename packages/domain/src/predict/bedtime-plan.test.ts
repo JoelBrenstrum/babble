@@ -1,0 +1,413 @@
+import { describe, expect, it } from 'vitest';
+import { makeEvent } from '../events/test-events';
+import type { BabyEvent } from '../events/types';
+import {
+  bedtimePlan,
+  bedtimePlanBlocks,
+  bedtimePlanView,
+  isPlanHidden,
+  planDay,
+  planHiddenUntil,
+  planMorning,
+  plannedTextShift,
+  predictedBesidePlan,
+  typicalDay,
+  windDownText,
+  type BedtimePlan,
+} from './bedtime-plan';
+
+const M = 60_000;
+const TZ = 'UTC';
+const NIGHT = { nightStartMinutes: 19 * 60, nightEndMinutes: 7 * 60 };
+const at = (day: number, time: string) => `2026-10-0${day}T${time}:00.000Z`;
+const ms = (day: number, time: string) => Date.parse(at(day, time));
+
+const sleep = (id: string, startedAt: string, endedAt: string | null) =>
+  makeEvent('sleep', { id, startedAt, endedAt, segments: [] });
+
+const NAPS = [
+  ['08:35', '09:20'],
+  ['10:55', '11:40'],
+  ['13:15', '14:00'],
+  ['15:35', '16:20'],
+] as const;
+
+function days(count: number): BabyEvent[] {
+  return Array.from({ length: count }, (_, index) => {
+    const day = index + 1;
+    return [
+      ...NAPS.map(([from, to], nap) => sleep(`nap-${day}-${nap}`, at(day, from), at(day, to))),
+      sleep(`night-${day}`, at(day, '19:00'), at(day + 1, '07:00')),
+    ];
+  }).flat();
+}
+
+const simple = (plan: BedtimePlan | null) =>
+  plan?.steps.map((step) => `${step.late ? 'late ' : ''}${step.kind} ${step.at.slice(11, 16)}`);
+
+const USUAL = { wakeWindowMs: 95 * M, napMs: 45 * M, napLengths: [45 * M, 45 * M, 45 * M], learned: true };
+const BEDTIME = ms(5, '20:00');
+const baby = { timeZone: TZ, name: 'Olivia' };
+const awake = (since: string, now: string, usual = USUAL) =>
+  planDay({ kind: 'awake', since: ms(5, since) }, ms(5, now), BEDTIME, usual);
+const napping = (since: string, now: string, usual = USUAL) =>
+  planDay({ kind: 'asleep', since: ms(5, since) }, ms(5, now), BEDTIME, usual);
+const viewAt = (plan: BedtimePlan, now: string) => bedtimePlanView(plan, new Date(at(5, now)), baby)!;
+
+describe('typicalDay', () => {
+  const options = { timeZone: TZ, night: NIGHT, ageMonths: null };
+
+  it('takes the median daytime wake window, nap and morning wake-up, ignoring night sleep', () => {
+    expect(typicalDay(days(4), new Date(at(5, '15:00')), options)).toMatchObject({
+      wakeWindowMs: 95 * M,
+      napMs: 45 * M,
+      morningMinutes: 7 * 60,
+      learned: true,
+    });
+  });
+
+  it('learns a morning wake-up away from the end of night', () => {
+    const early = days(4).map((event) =>
+      event.id.startsWith('night') ? { ...event, endedAt: event.endedAt!.replace('07:00', '06:20') } : event,
+    );
+    expect(typicalDay(early, new Date(at(5, '15:00')), options)?.morningMinutes).toBe(6 * 60 + 20);
+  });
+
+  it('learns the morning wake-up from nights that start a little early', () => {
+    const early = days(4).map((event) =>
+      event.id.startsWith('night')
+        ? {
+            ...event,
+            startedAt: event.startedAt.replace('19:00', '18:50'),
+            endedAt: event.endedAt!.replace('07:00', '06:20'),
+          }
+        : event,
+    );
+    expect(typicalDay(early, new Date(at(5, '15:00')), options)?.morningMinutes).toBe(6 * 60 + 20);
+  });
+
+  it('keeps the age guide until naps are logged on a few different days', () => {
+    const aged = { ...options, ageMonths: 5.5 };
+    expect(typicalDay(days(1), new Date(at(2, '08:00')), aged)?.learned).toBe(false);
+    expect(typicalDay(days(2), new Date(at(3, '08:00')), aged)?.learned).toBe(false);
+    expect(typicalDay(days(3), new Date(at(4, '08:00')), aged)?.learned).toBe(true);
+  });
+
+  it('falls back to the age guide until enough sleep is logged', () => {
+    const few = [sleep('nap', at(4, '10:00'), at(4, '10:30'))];
+    expect(typicalDay(few, new Date(at(5, '15:00')), { ...options, ageMonths: 5.5 })).toMatchObject({
+      wakeWindowMs: 150 * M,
+      napMs: 75 * M,
+      napLengths: [],
+      learned: false,
+    });
+    expect(typicalDay(few, new Date(at(5, '15:00')), options)).toBeNull();
+  });
+});
+
+describe('bedtime wording overnight', () => {
+  const runningLate = (now: string) => {
+    const plan = planMorning(ms(5, '07:00'), Date.parse(now), BEDTIME, USUAL);
+    return bedtimePlanView({ ...plan, landing: at(5, '21:00') }, new Date(now), baby)!;
+  };
+
+  it('says tomorrow before midnight', () => {
+    const view = runningLate(at(4, '23:00'));
+    expect(view.bedtimeLabel).toBe('Bedtime tomorrow');
+    expect(view.outlook.text).toBe('Bedtime looks later tomorrow, around 9:00 pm');
+  });
+
+  it('says tonight once the day of that bedtime has begun', () => {
+    const view = runningLate(at(5, '03:00'));
+    expect(view.bedtimeLabel).toBe('Bedtime tonight');
+    expect(view.outlook.text).toBe('Bedtime looks later today, around 9:00 pm');
+  });
+});
+
+describe('bedtimePlan', () => {
+  const scope = { timeZone: TZ, night: NIGHT };
+  const today = [sleep('today-0', at(5, '08:35'), at(5, '09:20')), sleep('today-1', at(5, '10:55'), at(5, '11:40'))];
+  const plan = (events: BabyEvent[], day: number, time: string) => bedtimePlan(events, new Date(at(day, time)), scope);
+
+  it('runs the day forward from the last wake-up, stretching wake windows towards bedtime', () => {
+    expect(simple(plan([...days(4), ...today], 5, '11:50'))!.slice(0, 3)).toEqual([
+      'asleep 13:30',
+      'awake 14:15',
+      'asleep 16:05',
+    ]);
+  });
+
+  it('knows when a nap is running', () => {
+    const running = plan([...days(4), ...today, sleep('running', at(5, '13:15'), null)], 5, '13:20')!;
+    expect(running.napStartedAt).toBe(at(5, '13:15'));
+    expect(running.likelyWake).toBe(at(5, '14:00'));
+  });
+
+  it('treats a paused nap as awake since the pause', () => {
+    const paused = makeEvent('sleep', {
+      id: 'paused',
+      startedAt: at(5, '12:05'),
+      endedAt: null,
+      segments: [{ startedAt: at(5, '12:05'), endedAt: at(5, '12:15') }],
+    });
+    const result = plan([...days(4), ...today, paused], 5, '12:20')!;
+    expect(result.napStartedAt).toBeNull();
+    expect(simple(result)![0]).toBe('asleep 13:50');
+  });
+
+  it('plans the morning while asleep for the night', () => {
+    const asleep = [...days(3), sleep('tonight', at(4, '19:00'), null)];
+    const result = plan(asleep, 5, '02:00')!;
+    expect(result).toMatchObject({ phase: 'night', bedtime: at(5, '19:00'), likelyWake: at(5, '07:00') });
+  });
+
+  it('counts sleep that starts close to bedtime as the night', () => {
+    const asleep = [...days(4), sleep('tonight', at(5, '18:40'), null)];
+    expect(plan(asleep, 5, '18:50')).toMatchObject({ phase: 'night', bedtime: at(6, '19:00') });
+  });
+
+  it('keeps tracking tonight while bedtime runs late', () => {
+    const late = [...days(4), sleep('late-nap', at(5, '17:00'), at(5, '18:00'))];
+    expect(plan(late, 5, '19:20')).toMatchObject({ phase: 'day', bedtime: at(5, '19:00'), landing: at(5, '19:30') });
+  });
+
+  it('starts the day at an early morning wake-up', () => {
+    const early = [...days(3), sleep('tonight', at(4, '19:00'), at(5, '06:10'))];
+    expect(plan(early, 5, '06:20')).toMatchObject({ phase: 'day', bedtime: at(5, '19:00') });
+  });
+
+  it('moves with a lie-in', () => {
+    const asleep = [...days(3), sleep('tonight', at(4, '19:00'), null)];
+    expect(plan(asleep, 5, '08:10')).toMatchObject({
+      phase: 'night',
+      bedtime: at(5, '19:00'),
+      likelyWake: at(5, '08:10'),
+    });
+  });
+
+  it('keeps the set bedtime when the clocks change before tomorrow night', () => {
+    const lateNight = { timeZone: 'America/New_York', night: { nightStartMinutes: 60, nightEndMinutes: 7 * 60 } };
+    const before = bedtimePlan([], new Date('2026-03-07T17:00:00Z'), { ...lateNight, birthDate: '2025-09-01' });
+    const across = bedtimePlan([], new Date('2026-03-08T16:00:00Z'), { ...lateNight, birthDate: '2025-09-01' });
+    expect(before?.bedtime).toBe('2026-03-08T06:00:00.000Z');
+    expect(across?.bedtime).toBe('2026-03-09T05:00:00.000Z');
+  });
+
+  it('is hidden for babies too young for a routine', () => {
+    expect(bedtimePlan(days(4), new Date(at(5, '12:00')), { ...scope, birthDate: '2026-09-01' })).toBeNull();
+  });
+});
+
+describe('planMorning', () => {
+  const morning = (usualWake: string, now = '03:00') => planMorning(ms(5, usualWake), ms(5, now), BEDTIME, USUAL);
+
+  it('works back from bedtime to the range of wake-ups that suit it', () => {
+    expect(morning('06:45')).toMatchObject({
+      wakeFrom: at(5, '06:15'),
+      wakeBy: at(5, '07:15'),
+      landing: at(5, '20:00'),
+    });
+    const view = viewAt(morning('06:45'), '03:00');
+    expect(view.summary).toMatchObject({
+      title: 'Up around 6:45 am',
+      sub: '6:15–7:15 am suits bedtime around 8:00 pm',
+    });
+    expect(view.night).toBe(true);
+  });
+
+  it('suggests an earlier start when the usual one misses bedtime', () => {
+    const plan = morning('07:40');
+    expect(plan.steps[0]).toMatchObject({ at: at(5, '06:45') });
+    expect(viewAt(plan, '03:00').rows[0]!.hint).toContain('Might sleep until 7:40 am');
+  });
+
+  it('draws nothing on today and has no wind-down', () => {
+    const window = { start: new Date(at(5, '00:00')), end: new Date(at(6, '00:00')) };
+    expect(bedtimePlanBlocks(morning('06:45'), window, new Date(at(5, '03:00')), TZ)).toEqual([]);
+    expect(windDownText(morning('06:45'), new Date(at(5, '03:00')), TZ)).toBeNull();
+  });
+});
+
+describe('bedtimePlanView', () => {
+  it('leads with the next step and chains the rest of the day', () => {
+    const view = viewAt(awake('13:45', '15:00'), '15:00');
+    expect(view.summary).toEqual({
+      kind: 'nap',
+      late: false,
+      title: 'Nap around 3:20 pm',
+      sub: 'up 4:05 · nap 5:40 · up 6:25 · bed 8:00',
+    });
+    expect(view.outlook).toEqual({ offTarget: false, text: 'On track for bedtime around 8:00 pm' });
+    expect(view.bedtimeRange).toBe('7:30–8:30 pm is fine too');
+    expect(view.rows.every((row) => row.hint === null)).toBe(true);
+  });
+
+  it('compares each step with the ideal worked back from bedtime', () => {
+    const view = viewAt(awake('13:45', '15:35'), '15:35');
+    expect(view.summary.title).toBe('Ready for a nap · usual time was 3:20 pm');
+    expect(view.rows.at(-1)).toMatchObject({ time: '8:15 pm', hint: 'Ideal is 8:00 pm' });
+  });
+
+  it('says where bedtime is heading and what would bring it back', () => {
+    const view = viewAt(awake('16:40', '16:45'), '16:45');
+    expect(view.outlook).toEqual({
+      offTarget: true,
+      text: 'Heading for bedtime around 8:35 pm. These times bring it back to around 8:15 pm',
+    });
+    expect(view.rows[1]!.hint).toContain('A shorter nap, about 25m');
+  });
+
+  it('says so when bedtime is out of reach', () => {
+    const view = viewAt(napping('18:45', '19:25'), '19:25');
+    expect(view.outlook.text).toMatch(/^Bedtime looks later today, around/);
+    expect(view.timeline).toMatchObject({ late: true, title: 'Bedtime looks later' });
+  });
+
+  it('says how long a running nap can go on', () => {
+    const view = viewAt(napping('15:18', '15:47'), '15:47');
+    expect(view.summary.title).toBe('Likely awake around 4:05 pm');
+    expect(view.rows[1]!.hint).toBe('Sleeping until 4:35 pm still fits bedtime by 8:30 pm');
+  });
+
+  it('softly suggests an earlier wake-up when that helps', () => {
+    const view = viewAt(napping('18:45', '19:15'), '19:15');
+    expect(view.summary.title).toMatch(/if you can$/);
+    expect(view.rows[1]).toMatchObject({ title: 'Up if you can' });
+  });
+
+  it('never tells anyone to wake the baby', () => {
+    for (const now of ['15:20', '16:00', '17:00', '18:00', '19:00']) {
+      expect(JSON.stringify(viewAt(napping('15:18', now), now))).not.toContain('Wake Olivia');
+    }
+  });
+
+  it('counts down the last stretch and the wind-down', () => {
+    const view = viewAt(awake('18:25', '18:50'), '18:50');
+    expect(view.summary.sub).toBe('Last stretch · 1h 10m to go');
+    expect(view.rows[0]!.hint).toBe('Wind down from around 7:40 pm');
+  });
+
+  it('says when the times are typical for the age, and is never late with nothing logged', () => {
+    const plan = planDay(null, ms(5, '15:35'), BEDTIME, { ...USUAL, napLengths: [], learned: false });
+    const view = viewAt(plan, '15:35');
+    expect(view.summary).toMatchObject({ late: false, sub: 'Typical for this age · bed 8:00 pm' });
+    expect(view.typical).toBe(true);
+  });
+
+  it('is null without a plan', () => {
+    expect(bedtimePlanView(null, new Date(at(5, '15:00')), baby)).toBeNull();
+  });
+});
+
+describe('windDownText', () => {
+  const text = (now: string, minutes = 20) =>
+    windDownText(
+      planDay({ kind: 'awake', since: ms(5, '18:25') }, ms(5, now), BEDTIME, USUAL, minutes),
+      new Date(at(5, now)),
+      TZ,
+    );
+
+  it('starts the set number of minutes before bed', () => {
+    expect(text('19:39')).toBeNull();
+    expect(text('19:40')).toBe('Time to wind down · bed around 8:00 pm');
+    expect(text('19:20', 45)).toBe('Time to wind down · bed around 8:00 pm');
+    expect(text('20:05')).toBe('Time to wind down · bed any time now');
+  });
+
+  it('is off at zero, before naps and without a plan', () => {
+    expect(text('19:50', 0)).toBeNull();
+    expect(windDownText(awake('13:45', '15:15'), new Date(at(5, '15:15')), TZ)).toBeNull();
+    expect(windDownText(null, new Date(at(5, '19:50')), TZ)).toBeNull();
+  });
+});
+
+describe('hiding the plan', () => {
+  it('lasts until tomorrow morning from the day, and this morning from the night', () => {
+    expect(planHiddenUntil(awake('13:45', '15:00'), new Date(at(5, '15:00')), TZ, 7 * 60)).toBe(at(6, '07:00'));
+    expect(planHiddenUntil(awake('06:10', '06:20'), new Date(at(5, '06:20')), TZ, 7 * 60)).toBe(at(6, '07:00'));
+    const night = planMorning(ms(5, '06:45'), ms(5, '03:00'), BEDTIME, USUAL);
+    expect(planHiddenUntil(night, new Date(at(5, '03:00')), TZ, 7 * 60)).toBe(at(5, '07:00'));
+  });
+
+  it('ends on its own', () => {
+    expect(isPlanHidden(at(6, '07:00'), new Date(at(5, '15:00')))).toBe(true);
+    expect(isPlanHidden(at(6, '07:00'), new Date(at(6, '07:00')))).toBe(false);
+    expect(isPlanHidden(null, new Date(at(5, '15:00')))).toBe(false);
+  });
+});
+
+describe('predictedBesidePlan', () => {
+  const item = {
+    kind: 'sleep' as const,
+    startFrac: 0.6,
+    endFrac: 0.7,
+    opacity: 1,
+    label: '',
+    tip: { title: '', lines: [] },
+  };
+  const predicted = { sleep: [item], feeds: [{ ...item, kind: 'feed' as const }] };
+  const block = { kind: 'nap' as const, late: false, startFrac: 0.6, endFrac: 0.7, text: '', label: '' };
+
+  it('drops the likely sleeps when the plan is drawn, keeping the likely feeds', () => {
+    expect(predictedBesidePlan(predicted, [block])).toEqual({ sleep: [], feeds: predicted.feeds });
+  });
+
+  it('keeps the likely sleeps when there is no plan to draw', () => {
+    expect(predictedBesidePlan(predicted, [])).toBe(predicted);
+    expect(predictedBesidePlan(null, [block])).toBeNull();
+  });
+});
+
+describe('plannedTextShift', () => {
+  const block = { kind: 'nap' as const, late: true, startFrac: 0.6, endFrac: 0.7, text: '', label: '' };
+
+  it('leaves the words at the top of a block the now line has not reached', () => {
+    expect(plannedTextShift(block, 0.5)).toBeNull();
+    expect(plannedTextShift(block, null)).toBeNull();
+  });
+
+  it('moves the words down to the now line when it crosses the block', () => {
+    expect(plannedTextShift(block, 0.625)).toBeCloseTo(0.25);
+  });
+
+  it('counts a block that starts at the now line as crossed', () => {
+    expect(plannedTextShift(block, 0.6)).toBe(0);
+    expect(plannedTextShift(block, 0.5995)).toBe(0);
+  });
+
+  it('leaves a block the now line has passed', () => {
+    expect(plannedTextShift(block, 0.7)).toBeNull();
+  });
+});
+
+describe('bedtimePlanBlocks', () => {
+  const window = { start: new Date(at(5, '00:00')), end: new Date(at(6, '00:00')) };
+  const hour = (frac: number) => Math.round(frac * 24 * 100) / 100;
+  const blocks = (plan: BedtimePlan, now: string) =>
+    bedtimePlanBlocks(plan, window, new Date(at(5, now)), TZ).map(
+      (block) =>
+        `${block.late ? 'late ' : ''}${block.kind} ${hour(block.startFrac)}-${hour(block.endFrac)} ${block.text}`,
+    );
+
+  it('draws each planned nap and the night to the end of the day', () => {
+    expect(blocks(awake('13:45', '15:00'), '15:00')).toEqual([
+      'nap 15.33-16.08 3:20–4:05',
+      'nap 17.67-18.42 5:40–6:25',
+      'bed 20-24 Bed around 8:00 pm',
+    ]);
+  });
+
+  it('stretches a delayed nap from its usual time', () => {
+    expect(blocks(awake('13:45', '15:35'), '15:35')[0]).toBe('late nap 15.33-16.33 3:20 · 15m past');
+  });
+
+  it('draws the rest of a running nap from now to the likely wake-up', () => {
+    expect(blocks(napping('15:18', '15:47'), '15:47')[0]).toBe('nap 15.78-16.08 Up around 4:05');
+  });
+
+  it('leaves out what falls outside the day shown, and is empty without a plan', () => {
+    const morning = { start: new Date(at(5, '00:00')), end: new Date(at(5, '17:00')) };
+    expect(bedtimePlanBlocks(awake('13:45', '15:00'), morning, new Date(at(5, '15:00')), TZ)).toHaveLength(1);
+    expect(bedtimePlanBlocks(null, window, new Date(at(5, '15:00')), TZ)).toEqual([]);
+  });
+});

@@ -96,7 +96,7 @@ function TotalCardView({ card }: { card: TotalCard }) {
         {card.details.map((detail) => (
           <View
             key={detail.label}
-            className={`flex-1 rounded-tile bg-surface px-3 py-2 ${card.details.length === 4 ? 'min-w-[40%]' : ''}`}
+            className={`flex-1 rounded-tile bg-surface px-3 py-2 ${card.details.length === 4 ? 'min-w-[40%]' : card.details.length > 4 ? 'min-w-[28%]' : ''}`}
           >
             <Text className="font-sans text-caption text-ink-2">{detail.label}</Text>
             <Text className="font-semibold text-label text-ink">{detail.value}</Text>

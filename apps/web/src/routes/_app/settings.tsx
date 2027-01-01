@@ -61,7 +61,12 @@ function SettingsPage() {
           canAddBaby={admin}
         />
         <BabySection key={baby.id} client={babble.client} baby={baby} disabled={!admin} />
-        <BabyTrackingSettings client={babble.client} babyId={baby.id} disabled={!admin} />
+        <BabyTrackingSettings
+          client={babble.client}
+          babyId={baby.id}
+          disabled={!admin}
+          bedtimePlan={familyHasFeature(babble.config.billingEnabled, family.plan, 'predictions')}
+        />
         <CustomEventSettings client={babble.client} babyId={baby.id} disabled={!canLog} />
         {canLog && (
           <CardLink to="/import" title="Import data" description="From a babble export or a Huckleberry CSV" />

@@ -12,6 +12,8 @@ import {
   TIMELINE_LANES,
   type FeedDueMarker,
   type NightMarker,
+  plannedTextShift,
+  type PlannedBlock,
   type PredictedItem,
   type TimelineTip,
   type TimelineItem,
@@ -45,6 +47,7 @@ export function DayTimeline({
   nowFrac,
   now,
   predicted = null,
+  planned = [],
   compact = false,
   feedDue = null,
   lanes: shown = TIMELINE_LANES,
@@ -57,6 +60,7 @@ export function DayTimeline({
   nowFrac: number | null;
   now: Date;
   predicted?: { sleep: PredictedItem[]; feeds: PredictedItem[] } | null;
+  planned?: PlannedBlock[];
   compact?: boolean;
   feedDue?: FeedDueMarker | null;
   lanes?: readonly TimelineLane[];
@@ -69,6 +73,7 @@ export function DayTimeline({
     { key: 'nappies' as const, label: 'Nappy' },
     ...(layout.pumps.length || filtered ? [{ key: 'pumps' as const, label: 'Pump' }] : []),
   ].filter((lane) => shown.includes(lane.key));
+  const laneWidth = (key: keyof DayLayout) => (key === 'sleep' && planned.length > 0 ? 'flex-[1.6]' : 'flex-1');
   const [tip, setTip] = useState<TipAnchor | null>(null);
   const tipContent = tip?.content() ?? null;
 
@@ -77,7 +82,7 @@ export function DayTimeline({
       {!compact && (
         <View className="flex-row gap-2 pl-9">
           {lanes.map((lane) => (
-            <Text key={lane.key} className="flex-1 font-semibold text-meta text-ink-2">
+            <Text key={lane.key} className={`${laneWidth(lane.key)} font-semibold text-meta text-ink-2`}>
               {lane.label}
             </Text>
           ))}
@@ -147,10 +152,12 @@ export function DayTimeline({
           )}
         </View>
         {lanes.map((lane) => (
-          <View key={lane.key} className="flex-1">
+          <View key={lane.key} className={laneWidth(lane.key)}>
             {(lane.key === 'sleep' ? predicted?.sleep : lane.key === 'feeds' ? predicted?.feeds : null)?.map((item) => (
               <Predicted key={item.startFrac} item={item} onTip={() => setTip({ ...item, content: () => item.tip })} />
             ))}
+            {lane.key === 'sleep' &&
+              planned.map((block) => <Planned key={block.startFrac} block={block} nowFrac={nowFrac} />)}
             {layout[lane.key].map((item) => (
               <Item
                 key={item.event.id}
@@ -185,6 +192,37 @@ export function DayTimeline({
           </View>
         )}
       </View>
+    </View>
+  );
+}
+
+function Planned({ block, nowFrac }: { block: PlannedBlock; nowFrac: number | null }) {
+  const bed = block.kind === 'bed';
+  const shift = plannedTextShift(block, nowFrac);
+  const text = (
+    <Text
+      numberOfLines={1}
+      className={`font-bold text-[11px] leading-[13px] ${bed ? '' : 'flex-1'} ${shift === null ? '' : 'mt-1'} ${block.late ? 'text-on-caution' : 'text-on-sleep'}`}
+      style={shift === null ? undefined : { top: pct(shift) }}
+    >
+      {block.text}
+    </Text>
+  );
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={block.label}
+      testID="planned-block"
+      className="absolute inset-x-0 flex-row items-start gap-1.5"
+      style={{ top: pct(block.startFrac), height: pct(block.endFrac - block.startFrac), minHeight: 4 }}
+    >
+      <View
+        className={`h-full overflow-hidden rounded-md border-[1.5px] border-dashed px-1.5 py-0.5 ${bed ? 'w-full' : 'w-1/3'} ${block.late ? 'border-caution bg-caution-soft' : 'border-sleep/70 bg-sleep-soft'}`}
+      >
+        {bed && text}
+      </View>
+      {!bed && text}
     </View>
   );
 }

@@ -1,9 +1,11 @@
+import type { BedtimePlanHiding } from '@babble/api/react';
 import type { BabyChoice, BabyRow, Family } from '@babble/api';
 import {
   formatDuration,
   latestMeta,
   TRACKERS,
   type BabyEvent,
+  type BedtimePlanView,
   type DaySummary,
   type FeedDueText,
   type StatusText,
@@ -17,6 +19,7 @@ import { BabyHeader } from '@/components/baby-header';
 import { Card } from '@/components/card';
 import { NoticeChips } from '@/components/notice-chips';
 import { TrackerIcon } from '@/components/tracker-icon';
+import { BedtimePlanSummary, WindDownBanner } from '@/features/bedtime-plan';
 import { feedNotice, sleepNotice } from '@/features/status-notices';
 import { useTokenColor } from '@/lib/theme';
 
@@ -34,6 +37,9 @@ export function HomeOverview({
   feedDue = null,
   prediction = null,
   predictionPlus = false,
+  bedtimePlan = null,
+  planHiding,
+  windDown = null,
   addBabyLocked = false,
   canLog = true,
   canAddBaby = true,
@@ -51,6 +57,9 @@ export function HomeOverview({
   feedDue?: FeedDueText | null;
   prediction?: StatusText | null;
   predictionPlus?: boolean;
+  bedtimePlan?: BedtimePlanView | null;
+  planHiding?: BedtimePlanHiding;
+  windDown?: string | null;
   addBabyLocked?: boolean;
   canLog?: boolean;
   canAddBaby?: boolean;
@@ -73,6 +82,7 @@ export function HomeOverview({
         <View key={event.id}>{renderRunning(event)}</View>
       ))}
       <NoticeChips notices={notices} />
+      {windDown && <WindDownBanner text={windDown} />}
       <Card className="flex-row">
         {[
           ['Sleep today', summary ? formatDuration(summary.sleepMs, { seconds: false }) : '—'],
@@ -90,34 +100,41 @@ export function HomeOverview({
           const event = latest.find((item) => item.type === tracker.key);
           const live = event?.endedAt === null && tracker.key !== 'bottle';
           return (
-            <View key={tracker.key} className={`flex-row items-center ${index > 0 ? 'border-t border-line' : ''}`}>
-              <Link href={`/track/${tracker.key}`} asChild>
-                <Pressable
-                  accessibilityRole="link"
-                  className="flex-1 flex-row items-center gap-4 px-4 py-3 active:bg-surface"
-                >
-                  <TrackerIcon tracker={tracker} />
-                  <View className="flex-1">
-                    <Text className="font-semibold text-row-title text-ink">{tracker.label}</Text>
-                    <Text
-                      numberOfLines={1}
-                      className={live ? 'font-semibold text-meta text-primary' : 'font-sans text-meta text-ink-2'}
-                    >
-                      {latestMeta(event, now, units, baby.timezone)}
-                    </Text>
-                  </View>
-                </Pressable>
-              </Link>
-              {canLog && (
-                <Link href={`/track/${tracker.key}/new`} asChild>
+            <View key={tracker.key} className={index > 0 ? 'border-t border-line' : ''}>
+              <View className="flex-row items-center">
+                <Link href={`/track/${tracker.key}`} asChild>
                   <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Log ${tracker.label.toLowerCase()}`}
-                    className="mr-3 size-tap items-center justify-center rounded-full border border-line bg-raised active:bg-surface"
+                    accessibilityRole="link"
+                    className="flex-1 flex-row items-center gap-4 px-4 py-3 active:bg-surface"
                   >
-                    <Plus size={20} color={iconColor} strokeWidth={2.75} />
+                    <TrackerIcon tracker={tracker} />
+                    <View className="flex-1">
+                      <Text className="font-semibold text-row-title text-ink">{tracker.label}</Text>
+                      <Text
+                        numberOfLines={1}
+                        className={live ? 'font-semibold text-meta text-primary' : 'font-sans text-meta text-ink-2'}
+                      >
+                        {latestMeta(event, now, units, baby.timezone)}
+                      </Text>
+                    </View>
                   </Pressable>
                 </Link>
+                {canLog && (
+                  <Link href={`/track/${tracker.key}/new`} asChild>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Log ${tracker.label.toLowerCase()}`}
+                      className="mr-3 size-tap items-center justify-center rounded-full border border-line bg-raised active:bg-surface"
+                    >
+                      <Plus size={20} color={iconColor} strokeWidth={2.75} />
+                    </Pressable>
+                  </Link>
+                )}
+              </View>
+              {tracker.key === 'sleep' && bedtimePlan && (
+                <View className="pb-3 pl-4 pr-3">
+                  <BedtimePlanSummary view={bedtimePlan} plus={predictionPlus} hiding={planHiding} />
+                </View>
               )}
             </View>
           );

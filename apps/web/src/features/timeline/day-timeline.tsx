@@ -1,6 +1,7 @@
 import {
   formatDuration,
   formatFraction,
+  plannedTextShift,
   formatVolume,
   itemSpanFrac,
   markerShiftPercent,
@@ -14,6 +15,7 @@ import {
   type DayLayout,
   type FeedDueMarker,
   type NightMarker,
+  type PlannedBlock,
   type PredictedItem,
   type TimelineItem,
   type TimelineLane,
@@ -98,6 +100,7 @@ export function DayTimeline({
   now,
   nowFrac,
   predicted = null,
+  planned = [],
   compact = false,
   feedDue = null,
   lanes: shown = TIMELINE_LANES,
@@ -110,13 +113,19 @@ export function DayTimeline({
   now: Date;
   nowFrac: number | null;
   predicted?: { sleep: PredictedItem[]; feeds: PredictedItem[] } | null;
+  planned?: PlannedBlock[];
   compact?: boolean;
   feedDue?: FeedDueMarker | null;
   lanes?: readonly TimelineLane[];
   night?: NightMarker[];
 }) {
   const lanes = visibleLanes(layout, shown).map((lane) => ({ ...lane, ...LANE_STYLE[lane.key] }));
-  const columns = { gridTemplateColumns: `2.25rem repeat(${lanes.length}, minmax(0, 1fr))` };
+  const lead = planned.length > 0 && lanes.length > 1 && lanes[0]?.key === 'sleep';
+  const columns = {
+    gridTemplateColumns: lead
+      ? `2.25rem minmax(0, 1.6fr) repeat(${lanes.length - 1}, minmax(0, 1fr))`
+      : `2.25rem repeat(${lanes.length}, minmax(0, 1fr))`,
+  };
   const grid = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<TipAnchor | null>(null);
   useEffect(() => {
@@ -227,6 +236,8 @@ export function DayTimeline({
             {(lane.key === 'sleep' ? predicted?.sleep : lane.key === 'feeds' ? predicted?.feeds : null)?.map((item) => (
               <Predicted key={item.startFrac} item={item} onTip={showTip(() => item.tip)} />
             ))}
+            {lane.key === 'sleep' &&
+              planned.map((block) => <Planned key={block.startFrac} block={block} nowFrac={nowFrac} />)}
             {layout[lane.key].map((item) => (
               <Item
                 key={item.event.id}
@@ -271,6 +282,42 @@ function Predicted({ item, onTip }: { item: PredictedItem; onTip: (target: HTMLE
       onBlur={() => onTip(null)}
       onClick={(click) => onTip(click.currentTarget)}
     />
+  );
+}
+
+function Planned({ block, nowFrac }: { block: PlannedBlock; nowFrac: number | null }) {
+  const bed = block.kind === 'bed';
+  const shift = plannedTextShift(block, nowFrac);
+  const text = (
+    <span
+      className={cn('relative whitespace-nowrap', shift !== null && 'mt-1')}
+      style={shift === null ? undefined : { top: formatFraction(shift) }}
+    >
+      {block.text}
+    </span>
+  );
+  return (
+    <div
+      role="img"
+      aria-label={block.label}
+      data-testid="planned-block"
+      className={cn(
+        'tabular absolute inset-x-0 flex min-h-1 items-start gap-1.5 text-[11px] leading-[13px] font-bold',
+        block.late ? 'text-on-caution' : 'text-on-sleep',
+      )}
+      style={{ top: formatFraction(block.startFrac), height: formatFraction(block.endFrac - block.startFrac) }}
+    >
+      <span
+        className={cn(
+          'flex h-full shrink-0 items-start overflow-hidden rounded-md border-[1.5px] border-dashed px-1.5 py-0.5',
+          bed ? 'w-full' : 'w-1/3',
+          block.late ? 'border-caution bg-caution-soft' : 'border-sleep/70 bg-sleep-soft',
+        )}
+      >
+        {bed && text}
+      </span>
+      {!bed && text}
+    </div>
   );
 }
 

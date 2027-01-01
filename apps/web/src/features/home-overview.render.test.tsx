@@ -10,6 +10,7 @@ function renderHome(
   prediction: StatusText | null = null,
   predictionPlus = false,
   canLog = true,
+  windDown: string | null = null,
 ) {
   render(
     <FixtureRouter>
@@ -25,6 +26,7 @@ function renderHome(
         prediction={prediction}
         predictionPlus={predictionPlus}
         canLog={canLog}
+        windDown={windDown}
       />
     </FixtureRouter>,
   );
@@ -76,5 +78,12 @@ describe('HomeOverview log buttons', () => {
     renderHome(null, null, false, false);
     await screen.findByText('Breastfeed');
     expect(screen.queryByRole('link', { name: /^Log / })).toBeNull();
+  });
+});
+
+describe('HomeOverview wind-down banner', () => {
+  it('shows when it is time to wind down', async () => {
+    renderHome(null, null, false, true, 'Time to wind down · bed around 8:00 pm');
+    expect(await screen.findByRole('status')).toHaveTextContent('Time to wind down · bed around 8:00 pm');
   });
 });
