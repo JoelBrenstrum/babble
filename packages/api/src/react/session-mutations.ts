@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../queries';
 
 export const sessionMutationKey = (babyId: string) => ['session', babyId] as const;
 
@@ -6,13 +7,27 @@ export function pendingSessionMutations(queryClient: QueryClient, babyId: string
   return queryClient.isMutating({ mutationKey: sessionMutationKey(babyId) });
 }
 
-export function sessionMutationsSettled(queryClient: QueryClient, babyId: string): Promise<void> {
+function untilIdle(queryClient: QueryClient, busy: () => boolean): Promise<void> {
   return new Promise((resolve) => {
-    if (pendingSessionMutations(queryClient, babyId) === 0) return resolve();
-    const stop = queryClient.getMutationCache().subscribe(() => {
-      if (pendingSessionMutations(queryClient, babyId) > 0) return;
-      stop();
+    if (!busy()) return resolve();
+    const check = () => {
+      if (busy()) return;
+      for (const stop of stops) stop();
       resolve();
-    });
+    };
+    const stops = [queryClient.getMutationCache().subscribe(check), queryClient.getQueryCache().subscribe(check)];
   });
+}
+
+export function sessionMutationsSettled(queryClient: QueryClient, babyId: string): Promise<void> {
+  return untilIdle(queryClient, () => pendingSessionMutations(queryClient, babyId) > 0);
+}
+
+export function eventsSettled(queryClient: QueryClient, babyId: string): Promise<void> {
+  return untilIdle(
+    queryClient,
+    () =>
+      pendingSessionMutations(queryClient, babyId) > 0 ||
+      queryClient.isFetching({ queryKey: queryKeys.events(babyId) }) > 0,
+  );
 }

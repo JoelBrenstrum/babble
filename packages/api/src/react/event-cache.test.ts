@@ -234,6 +234,33 @@ describe('applyEventChange', () => {
     expect(list.map((event) => event.id)).toEqual(['feed-9']);
   });
 
+  it('applies a change after a refresh in flight, so its older answer cannot overwrite it', async () => {
+    const { client, requests, queryClient } = setup();
+    const queryKey = queryKeys.eventList(babyId, ['breast_feed']);
+    let answer: (events: BabyEvent[]) => void = () => {};
+    const refresh = queryClient.fetchQuery({
+      queryKey,
+      queryFn: () => new Promise<BabyEvent[]>((resolve) => (answer = resolve)),
+    });
+    const applied = applyEventChange(queryClient, client, babyId, { id: 'feed-9', updatedAt: at(5), deletedAt: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(requests).toHaveLength(0);
+
+    answer([]);
+    await refresh;
+    await applied;
+    expect(queryClient.getQueryData<BabyEvent[]>(queryKey)!.map((event) => event.id)).toEqual(['feed-9']);
+  });
+
+  it('refetches everything for an unknown change without waiting on a stuck refresh', async () => {
+    const { client, queryClient, invalidate } = setup();
+    void queryClient
+      .fetchQuery({ queryKey: queryKeys.latestEvents(babyId), queryFn: () => new Promise<BabyEvent[]>(() => {}) })
+      .catch(() => {});
+    await applyEventChange(queryClient, client, babyId, { id: null, updatedAt: null, deletedAt: null });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.events(babyId) });
+  });
+
   it('falls back to invalidating everything without an id or when the fetch fails', async () => {
     const missing = setup();
     await applyEventChange(missing.queryClient, missing.client, babyId, { id: null, updatedAt: null, deletedAt: null });
