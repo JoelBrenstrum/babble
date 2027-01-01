@@ -28,7 +28,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Segmented } from '#/components/ui/segmented';
 import { PageSpinner } from '#/components/ui/spinner';
-import { PredictionLine } from '#/features/home-overview';
+import { NoticeChips } from '#/components/ui/notice-chips';
+import { sleepNotice } from '#/features/status-notices';
 import { PlusBadge, PlusDialog } from '#/features/plus-dialog';
 import { CompareButton } from '#/features/timeline/compare-button';
 import { DayPanel, dayPanelView, isDayModel } from '#/features/timeline/day-panel';
@@ -228,7 +229,7 @@ function TimelinePage() {
           currentLabel={model.view === 'day' ? range.rangeLabel : 'Last 24h'}
           comparison={comparing ? ((model.view === 'day' ? comparison : rolling) ?? 'loading') : null}
           plusBadge={plus}
-          before={predictionLine && <PredictionLine text={predictionLine} plus={plus} />}
+          before={predictionLine && <NoticeChips notices={[sleepNotice(predictionLine, plus)]} />}
           after={
             predicted &&
             (predicted.sleep.length > 0 || predicted.feeds.length > 0) && (

@@ -1,4 +1,5 @@
 import { formatDuration } from '../format/duration';
+import type { StatusText } from '../format/status-text';
 import { formatTimeOfDay } from '../time/local-time';
 import { isWithinNight } from '../time/night';
 import { nightSettingsFrom, type NightSettingsRow } from './baby-settings';
@@ -32,15 +33,27 @@ export function nextFeedDue(events: readonly BabyEvent[], settings: FeedReminder
   };
 }
 
-export function feedDueText(due: FeedDue, now: Date, timeZone: string): { text: string; overdue: boolean } {
+export interface FeedDueText extends StatusText {
+  overdue: boolean;
+}
+
+export function feedDueText(due: FeedDue, now: Date, timeZone: string): FeedDueText {
   const ms = Date.parse(due.dueAt) - now.getTime();
   const at = formatTimeOfDay(due.dueAt, timeZone);
   const side = due.nextSide ? ` · ${SIDE_LABEL[due.nextSide]} side next` : '';
-  if (Math.abs(ms) < MINUTE_MS) return { text: `Feed due now${side}`, overdue: false };
-  if (ms > 0) {
-    return { text: `Next feed due in ${formatDuration(ms, { seconds: false })} · around ${at}${side}`, overdue: false };
+  const shortSide = due.nextSide ? ` · ${SIDE_LABEL[due.nextSide].slice(0, 1)}` : '';
+  if (Math.abs(ms) < MINUTE_MS) {
+    return { text: `Feed due now${side}`, short: `Feed now${shortSide}`, overdue: false };
   }
-  return { text: `Overdue ${formatDuration(-ms, { seconds: false })} · was due ${at}${side}`, overdue: true };
+  const gap = formatDuration(Math.abs(ms), { seconds: false });
+  if (ms > 0) {
+    return {
+      text: `Next feed due in ${gap} · around ${at}${side}`,
+      short: `Feed in ${gap}${shortSide}`,
+      overdue: false,
+    };
+  }
+  return { text: `Overdue ${gap} · was due ${at}${side}`, short: `Feed ${gap} overdue${shortSide}`, overdue: true };
 }
 
 export function formatInterval(minutes: number): string {
