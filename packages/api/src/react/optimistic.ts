@@ -69,6 +69,14 @@ export function patchEventCaches(queryClient: QueryClient, babyId: string, event
   }
 }
 
+export async function addToRunning(queryClient: QueryClient, babyId: string, event: BabyEvent): Promise<void> {
+  const queryKey = queryKeys.runningEvents(babyId);
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<BabyEvent[]>(queryKey, (current) =>
+    !current || current.some((item) => item.id === event.id) ? current : [...current, event],
+  );
+}
+
 export async function optimisticRunning(
   queryClient: QueryClient,
   babyId: string,

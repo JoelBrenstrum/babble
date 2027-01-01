@@ -1,6 +1,7 @@
-import { clock, latestEventsQuery, runningEventsQuery, authorName } from '@babble/api';
+import { clock, elapsedSinceDeviceTime, latestEventsQuery, runningEventsQuery, authorName } from '@babble/api';
 import { useAsyncAction, useNow, useStartSession, useTrackingSettings, useUnits } from '@babble/api/react';
 import {
+  formatTimer,
   isEventType,
   isSessionType,
   nextBreastSide,
@@ -131,12 +132,14 @@ function StartSession({ type, onLogPast }: { type: SessionType; onLogPast: () =>
 
   if (start.isPending || start.isSuccess) {
     return (
-      <div
-        role="status"
-        className="flex h-36 items-center justify-center gap-3 rounded-card bg-raised text-body text-ink-2 shadow-raised"
-      >
-        <Spinner className="size-6 text-primary" />
-        Starting…
+      <div className="flex h-36 flex-col items-center justify-center gap-2 rounded-card bg-raised text-body text-ink-2 shadow-raised">
+        <span className="tabular text-timer-lg font-medium text-ink">
+          {formatTimer(elapsedSinceDeviceTime(start.submittedAt, now))}
+        </span>
+        <span role="status" className="flex items-center gap-2">
+          <Spinner className="size-5 text-primary" />
+          Starting…
+        </span>
       </div>
     );
   }

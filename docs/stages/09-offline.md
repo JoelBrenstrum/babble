@@ -14,7 +14,7 @@ The signal drops at 3am and someone still needs to start a feed, switch sides an
 
 ## Where we are
 
-- Session RPCs (`start_session`, `switch_side`, `pause_session`, `resume_session`, and `end_session` without `end_at`) stamp `now()` in Postgres. A replayed tap would record the time it reached the server, not the time it was tapped.
+- Session RPCs take an optional tap time (`start_at`, `switch_at`, `pause_at`, `resume_at`, `end_at`) and clamp it. The apps send it once the clock has synced. `resume_feed` and `resume_sleep` still stamp `now()`.
 - `start_session` creates the event ID on the server. `save_event` already accepts an ID from the app.
 - No writes are queued or retried. A failed `useMutation` shows a toast and the entry is lost.
 - Web saves the query cache in IndexedDB for 7 days, keeping the 20 most recent event windows. Mobile's `QueryClient` still exists only in memory, so a cold start with no connection never gets past the spinner there.

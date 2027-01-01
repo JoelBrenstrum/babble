@@ -1,6 +1,14 @@
-import { clock, latestEventsQuery, runningEventsQuery, familyAuthors, type Author } from '@babble/api';
+import {
+  clock,
+  elapsedSinceDeviceTime,
+  latestEventsQuery,
+  runningEventsQuery,
+  familyAuthors,
+  type Author,
+} from '@babble/api';
 import { useAsyncAction, useNow, useSessionPrompts, useStartSession, useUnits } from '@babble/api/react';
 import {
+  formatTimer,
   nextBreastSide,
   pastDraft,
   previousFeedSides,
@@ -130,9 +138,14 @@ function StartSession({
 
   if (start.isPending || start.isSuccess) {
     return (
-      <Card className="h-36 flex-row items-center justify-center gap-3">
-        <ActivityIndicator color={spinnerColor} />
-        <Text className="font-sans text-body text-ink-2">Starting…</Text>
+      <Card className="h-36 items-center justify-center gap-2">
+        <Text className="font-medium text-timer-lg text-ink">
+          {formatTimer(elapsedSinceDeviceTime(start.submittedAt, now))}
+        </Text>
+        <View className="flex-row items-center gap-2">
+          <ActivityIndicator color={spinnerColor} />
+          <Text className="font-sans text-body text-ink-2">Starting…</Text>
+        </View>
       </Card>
     );
   }

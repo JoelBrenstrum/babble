@@ -857,14 +857,18 @@ export type Database = {
       };
       merge_feeds: { Args: { earlier_id: string; later_id: string }; Returns: undefined };
       merge_sleeps: { Args: { earlier_id: string; later_id: string }; Returns: undefined };
-      pause_session: { Args: { target_event_id: string }; Returns: undefined };
+      pause_session: { Args: { pause_at?: string; target_event_id: string }; Returns: undefined };
       rename_device: { Args: { new_name: string; target_session_id: string }; Returns: undefined };
       resume_feed: {
         Args: { resume_side?: Database['public']['Enums']['side']; target_event_id: string };
         Returns: undefined;
       };
       resume_session: {
-        Args: { resume_side?: Database['public']['Enums']['side']; target_event_id: string };
+        Args: {
+          resume_at?: string;
+          resume_side?: Database['public']['Enums']['side'];
+          target_event_id: string;
+        };
         Returns: undefined;
       };
       resume_sleep: { Args: { target_event_id: string }; Returns: undefined };
@@ -900,7 +904,7 @@ export type Database = {
         Returns: string;
       };
       switch_side: {
-        Args: { new_side: Database['public']['Enums']['side']; target_event_id: string };
+        Args: { new_side: Database['public']['Enums']['side']; switch_at?: string; target_event_id: string };
         Returns: undefined;
       };
     };

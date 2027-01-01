@@ -5,16 +5,28 @@ import { hasSegments, lastSegmentEnd, mapSegments } from './segments';
 import type { BabyEvent, EventOfType, Side, Stretch } from './types';
 
 export type SessionAction =
-  | { kind: 'switch'; side: Side }
-  | { kind: 'pause' }
-  | { kind: 'resume'; side?: Side }
+  | { kind: 'switch'; side: Side; at?: string }
+  | { kind: 'pause'; at?: string }
+  | { kind: 'resume'; side?: Side; at?: string }
   | { kind: 'end'; at?: string }
   | { kind: 'set-start'; startedAt: string }
   | { kind: 'set-switch'; at: string };
 
+export function latestInstant(event: BabyEvent): string {
+  const instants = hasSegments(event)
+    ? event.segments.flatMap((segment) => [segment.startedAt, segment.endedAt ?? segment.startedAt])
+    : [];
+  return instants.reduce((latest, at) => (compareIso(at, latest) > 0 ? at : latest), event.startedAt);
+}
+
+export function stampAction(event: BabyEvent, action: SessionAction, tappedAt: string | undefined): SessionAction {
+  if (action.kind === 'set-start' || action.kind === 'set-switch' || action.at || !tappedAt) return action;
+  const earliest = latestInstant(event);
+  return { ...action, at: compareIso(tappedAt, earliest) > 0 ? tappedAt : earliest };
+}
+
 export function applySessionAction(event: BabyEvent, action: SessionAction, now: Date): BabyEvent {
   if (event.endedAt !== null) return event;
-  const at = now.toISOString();
 
   if (action.kind === 'set-start') {
     if (startChangeError(event, action.startedAt, now)) return event;
@@ -40,6 +52,7 @@ export function applySessionAction(event: BabyEvent, action: SessionAction, now:
     });
   }
 
+  const at = (action.kind !== 'end' && action.at) || now.toISOString();
   const closeOpen = <S extends Stretch>(segments: S[], closeAt = at): S[] =>
     segments.map((segment) =>
       segment.endedAt === null

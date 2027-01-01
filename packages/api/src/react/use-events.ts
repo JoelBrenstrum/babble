@@ -1,6 +1,8 @@
 import {
   applySessionAction,
   sessionNoun,
+  stampAction,
+  startedSession,
   type BabyEvent,
   type EventDraft,
   type SessionAction,
@@ -9,7 +11,7 @@ import {
   type Side,
   type Units,
 } from '@babble/domain';
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import type { BabbleClient } from '../client';
 import { clock } from '../clock';
@@ -37,6 +39,7 @@ import { autoEndStaleSessions } from './auto-end';
 import { applyEventChange } from './event-cache';
 import { useNotify, type Notify } from './notify';
 import {
+  addToRunning,
   mergePumpAmounts,
   mergeSleepDetails,
   optimisticRunning,
@@ -44,6 +47,7 @@ import {
   type EventCacheSnapshot,
 } from './optimistic';
 import { refreshEvents } from './refresh';
+import { pendingSessionMutations, sessionMutationKey } from './session-mutations';
 import { trackingSettingsFrom, type TrackingSettings } from './tracking-settings';
 
 export type { TrackingSettings };
@@ -119,14 +123,19 @@ function useEventMutation<V, R = unknown>(
   options: {
     mutationFn: (variables: V) => Promise<R>;
     optimistic?: (variables: V) => OptimisticTarget | null;
-    onSuccess?: (variables: V, notify: Notify) => void;
+    onSuccess?: (variables: V, notify: Notify, result: R) => void | Promise<void>;
     toastErrors?: boolean;
+    session?: boolean;
+    waitForRefresh?: boolean;
   },
 ) {
   const queryClient = useQueryClient();
   const notify = useNotify();
   return useMutation<R, Error, V, OptimisticContext | undefined>({
     mutationFn: options.mutationFn,
+    ...(options.session
+      ? { mutationKey: sessionMutationKey(babyId), scope: { id: sessionMutationKey(babyId).join(':') } }
+      : {}),
     onMutate: async (variables) => {
       const target = options.optimistic?.(variables);
       if (!target) return undefined;
@@ -134,13 +143,23 @@ function useEventMutation<V, R = unknown>(
       const snapshot = await optimisticRunning(queryClient, babyId, eventId, produce, fallback);
       return { eventId, snapshot };
     },
-    onSuccess: (_, variables) => options.onSuccess?.(variables, notify),
+    onSuccess: (result, variables) => options.onSuccess?.(variables, notify, result),
     onError: (error, _, context) => {
       if (context) restoreEventCaches(queryClient, babyId, context.eventId, context.snapshot);
       if (options.toastErrors) notify({ message: toBabbleError(error).message });
     },
-    onSettled: () => refreshEvents(queryClient, babyId),
+    onSettled: () => {
+      if (options.session && pendingSessionMutations(queryClient, babyId) > 1) return;
+      const refreshed = refreshEvents(queryClient, babyId);
+      if (options.waitForRefresh !== false) return refreshed;
+    },
   });
+}
+
+function withVariables<V, R, C>(mutation: UseMutationResult<R, Error, V, C>, prepare: (variables: V) => V) {
+  const mutate = (variables: V) => mutation.mutate(prepare(variables));
+  const mutateAsync = (variables: V) => mutation.mutateAsync(prepare(variables));
+  return { ...mutation, mutate, mutateAsync };
 }
 
 export function useSaveEvent(client: BabbleClient, babyId: string) {
@@ -168,22 +187,41 @@ export function useRestoreEntry(client: BabbleClient, babyId: string) {
 }
 
 export function useReopenSession(client: BabbleClient, babyId: string) {
-  return useEventMutation(babyId, { mutationFn: (target: ReopenTarget) => reopenSession(client, target) });
-}
-
-export function useMergeSessions(client: BabbleClient, babyId: string) {
-  return useEventMutation(babyId, { mutationFn: (merge: SessionMerge) => mergeSessions(client, merge) });
-}
-
-export function useStartSession(client: BabbleClient, babyId: string) {
   return useEventMutation(babyId, {
-    mutationFn: ({ type, side, startAt }: { type: SessionType; side?: Side; startAt?: string }) =>
-      startSession(client, babyId, type, side, startAt),
+    mutationFn: (target: ReopenTarget) => reopenSession(client, target),
+    session: true,
   });
 }
 
-export function useSessionAction(client: BabbleClient, babyId: string) {
+export function useMergeSessions(client: BabbleClient, babyId: string) {
   return useEventMutation(babyId, {
+    mutationFn: (merge: SessionMerge) => mergeSessions(client, merge),
+    session: true,
+  });
+}
+
+interface StartVariables {
+  type: SessionType;
+  side?: Side;
+  startAt?: string;
+}
+
+export function useStartSession(client: BabbleClient, babyId: string) {
+  const queryClient = useQueryClient();
+  const start = useEventMutation(babyId, {
+    mutationFn: ({ type, side, startAt }: StartVariables) => startSession(client, babyId, type, side, startAt),
+    onSuccess: async ({ type, side, startAt }, _, id) => {
+      const startedAt = startAt ?? clock.now().toISOString();
+      await addToRunning(queryClient, babyId, startedSession({ id, babyId, type, side, startedAt }));
+    },
+    session: true,
+    waitForRefresh: false,
+  });
+  return withVariables(start, (variables) => ({ ...variables, startAt: variables.startAt ?? clock.tappedAt() }));
+}
+
+export function useSessionAction(client: BabbleClient, babyId: string) {
+  const session = useEventMutation(babyId, {
     mutationFn: ({ event, action }: { event: BabyEvent; action: SessionAction }) =>
       runSessionAction(client, event.id, action),
     optimistic: ({ event, action }) => ({
@@ -192,7 +230,13 @@ export function useSessionAction(client: BabbleClient, babyId: string) {
       produce: (current) => applySessionAction(current, action, clock.now()),
     }),
     toastErrors: true,
+    session: true,
+    waitForRefresh: false,
   });
+  return withVariables(session, ({ event, action }) => ({
+    event,
+    action: stampAction(event, action, clock.tappedAt()),
+  }));
 }
 
 export function useDiscardSession(client: BabbleClient, babyId: string) {
@@ -212,6 +256,8 @@ export function useDiscardSession(client: BabbleClient, babyId: string) {
       });
     },
     toastErrors: true,
+    session: true,
+    waitForRefresh: false,
   });
 }
 
@@ -224,6 +270,7 @@ export function useSaveSleepDetails(client: BabbleClient, babyId: string) {
       produce: (current) => mergeSleepDetails(current, changes),
     }),
     toastErrors: true,
+    session: true,
   });
 }
 
@@ -236,6 +283,7 @@ export function useSavePumpAmounts(client: BabbleClient, babyId: string) {
       produce: (current) => mergePumpAmounts(current, changes),
     }),
     toastErrors: true,
+    session: true,
   });
 }
 
@@ -250,5 +298,6 @@ export function useNapAction(client: BabbleClient, babyId: string) {
             produce: (current) => applySessionAction(current, { kind: 'end', at: action.at }, clock.now()),
           },
     toastErrors: true,
+    session: true,
   });
 }
