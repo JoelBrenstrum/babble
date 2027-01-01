@@ -1,7 +1,13 @@
 import { babyAgeLabel } from '../format/baby-age';
 import { formatDurationShort } from '../format/duration';
 import { todayInTimeZone } from '../format/time-of-day';
-import { feedDueFor, feedDueText, type FeedReminderSettings, type NightReminderSettings } from '../events/feed-due';
+import {
+  feedDueFor,
+  feedDueText,
+  type FeedDueText,
+  type FeedReminderSettings,
+  type NightReminderSettings,
+} from '../events/feed-due';
 import { nextBreastSide } from '../events/feed-rules';
 import { previousFeedSides } from '../events/session-context';
 import {
@@ -78,7 +84,7 @@ export interface ChairViewModel {
   night: boolean;
   dimmed: boolean;
   lastFeed: string;
-  due: { text: string; overdue: boolean } | null;
+  due: FeedDueText | null;
   suggested: Side | null;
   previousSides: Record<Side, string> | null;
   feed: ChairFeed | null;

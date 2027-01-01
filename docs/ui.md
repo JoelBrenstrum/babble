@@ -65,7 +65,7 @@ Web prompts "Add to Home Screen" on phones once the user is signed in.
 ```
 ┌──────────────────────────────────────┐
 │ Mila · 7w 2d                    [⚙]  │
-│ Next feed due in 42m · around 3:02 pm│
+│ (Feed in 42m · L ⌄) (Settle in 23m ⌄)│
 ├──────────────────────────────────────┤
 │ ● Feeding   LEFT 06:12  ▸▸           │  ← running session card, tap → timer
 ├──────────────────────────────────────┤
@@ -84,7 +84,8 @@ Web prompts "Add to Home Screen" on phones once the user is signed in.
 - Tapping a row opens the category list. **+** opens the add flow: a timer for sleep, feed and pump, a form for the others.
 - The Feed **+** opens a sheet: Breast (L / R) or Bottle.
 - Running sessions sit at the top as cards with inline controls (switch side, pause, stop).
-- When feed reminders are on (the baby's settings → Reminders and night → Feed reminders: Off, 2h, 2h 30m, 3h, 3h 30m, 4h), a line under the running cards says "Next feed due in 42m · around 3:02 pm · Left side next", "Feed due now" or "Overdue 10m · was due 3:02 pm" (caution tone), counted from the start of the latest breast or bottle feed. It's hidden while a breastfeed is running, and during the night window when Feed reminders → At night is set to Quiet.
+- When feed reminders are on (the baby's settings → Reminders and night → Feed reminders: Off, 2h, 2h 30m, 3h, 3h 30m, 4h), a chip under the running cards says "Feed in 42m · L", "Feed now · L" or "Feed 10m overdue · L" (caution tone), counted from the start of the latest breast or bottle feed. It's hidden while a breastfeed is running, and during the night window when Feed reminders → At night is set to Quiet.
+- Passive status on Home and today's timeline (next feed, sleep prediction) shows as a row of **notice chips** (`NoticeChips`). Tapping one opens its full text below the row, one at a time; tapping again closes it. The short and full wording come from `feedDueText` and `predictionText`. Anything that needs action or reports a problem, such as the update banner, errors and confirmations, stays a full banner.
 - Quick-add nappy (backlog): long-press the Nappy **+** for one-tap Wet / Dirty / Both using the last-used details, with undo.
 
 ## 3. Category list (one design, configured per tracker)

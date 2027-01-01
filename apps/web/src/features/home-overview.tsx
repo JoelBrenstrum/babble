@@ -1,12 +1,21 @@
 import type { BabyRow } from '@babble/api';
-import { formatDuration, latestMeta, TRACKERS, type BabyEvent, type DaySummary, type Units } from '@babble/domain';
+import {
+  formatDuration,
+  latestMeta,
+  TRACKERS,
+  type BabyEvent,
+  type DaySummary,
+  type FeedDueText,
+  type StatusText,
+  type Units,
+} from '@babble/domain';
 import { Link } from '@tanstack/react-router';
-import { AlarmClock, Moon, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Card } from '#/components/ui/card';
+import { NoticeChips } from '#/components/ui/notice-chips';
 import { TrackerIcon } from '#/components/ui/tracker-icon';
-import { PlusBadge } from '#/features/plus-dialog';
-import { cn } from '#/lib/cn';
+import { feedNotice, sleepNotice } from '#/features/status-notices';
 
 export interface HomeOverviewProps {
   baby: BabyRow;
@@ -16,8 +25,8 @@ export interface HomeOverviewProps {
   units: Units;
   now: Date;
   renderRunning: (event: BabyEvent) => ReactNode;
-  feedDue?: { text: string; overdue: boolean } | null;
-  prediction?: string | null;
+  feedDue?: FeedDueText | null;
+  prediction?: StatusText | null;
   predictionPlus?: boolean;
   canLog?: boolean;
 }
@@ -35,6 +44,9 @@ export function HomeOverview({
   predictionPlus = false,
   canLog = true,
 }: HomeOverviewProps) {
+  const notices = [feedDue && feedNotice(feedDue), prediction && sleepNotice(prediction, predictionPlus)].filter(
+    (notice) => notice !== null,
+  );
   return (
     <div className="flex flex-col gap-6">
       <div className="hidden md:block">
@@ -46,20 +58,7 @@ export function HomeOverview({
         <div key={event.id}>{renderRunning(event)}</div>
       ))}
 
-      {feedDue && (
-        <p
-          role="status"
-          className={cn(
-            'flex items-center gap-3 rounded-card px-4 py-3 text-body font-semibold',
-            feedDue.overdue ? 'bg-caution-soft text-on-caution' : 'bg-feed-right-soft text-on-feed-right',
-          )}
-        >
-          <AlarmClock aria-hidden className="size-5 shrink-0" strokeWidth={2.75} />
-          {feedDue.text}
-        </p>
-      )}
-
-      {prediction && <PredictionLine text={prediction} plus={predictionPlus} />}
+      <NoticeChips notices={notices} />
 
       <Card className="grid grid-cols-3 divide-x divide-line">
         {[
@@ -114,15 +113,5 @@ export function HomeOverview({
         })}
       </Card>
     </div>
-  );
-}
-
-export function PredictionLine({ text, plus = false }: { text: string; plus?: boolean }) {
-  return (
-    <p className="flex items-center gap-3 rounded-card bg-sleep-soft px-4 py-3 text-body font-semibold text-on-sleep">
-      <Moon aria-hidden className="size-5 shrink-0" strokeWidth={2.75} />
-      <span className="flex-1">{text}</span>
-      {plus && <PlusBadge />}
-    </p>
   );
 }

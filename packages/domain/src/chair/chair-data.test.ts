@@ -61,7 +61,11 @@ describe('buildChairData', () => {
       bottle: { amount: 120, content: 'breast_milk' },
     });
     expect(data.lastFeed).toBe('Last fed 8:00 am · 4h 00m ago · Right side · 20m');
-    expect(data.due).toEqual({ text: 'Overdue 1h 00m · was due 11:00 am · Left side next', overdue: true });
+    expect(data.due).toEqual({
+      text: 'Overdue 1h 00m · was due 11:00 am · Left side next',
+      short: 'Feed 1h 00m overdue · L',
+      overdue: true,
+    });
   });
 
   it('describes a running feed, who started it, and the nappy prompts', () => {

@@ -1,7 +1,8 @@
 import type { RunningIndicator, Tracker } from '@babble/domain';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { House } from 'lucide-react-native';
-import { AccessibilityInfo, Animated, Easing, View, type ColorValue } from 'react-native';
+import { Animated, Easing, View, type ColorValue } from 'react-native';
+import { useReduceMotion } from '@/lib/reduce-motion';
 
 const DOT: Record<Tracker['token'], string> = {
   'feed-right': 'bg-feed-right',
@@ -59,14 +60,4 @@ export function HomeTabIcon({ color, indicator }: { color: ColorValue; indicator
       )}
     </View>
   );
-}
-
-function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduce);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => subscription.remove();
-  }, []);
-  return reduce;
 }
