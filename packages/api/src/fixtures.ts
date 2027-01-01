@@ -1,5 +1,6 @@
 import {
   bedtimePlanView,
+  DEFAULT_WIND_DOWN_MINUTES,
   bucketByDay,
   dayKeyFor,
   dayLayout,
@@ -366,7 +367,19 @@ const BEDTIME_PLAN_SAMPLES = {
   onTrack: { now: '15:00', wokeAt: '13:45' },
   napOverdue: { now: '15:35', wokeAt: '13:45' },
   napRunning: { now: '15:47', napStartedAt: '15:18' },
-  lateNap: { now: '16:45', wokeAt: '16:40' },
+  lateNap: {
+    now: '17:00',
+    wokeAt: '16:55',
+    slept: {
+      woke: '07:00',
+      naps: [
+        ['08:45', '09:30'],
+        ['11:10', '11:55'],
+        ['13:40', '14:25'],
+        ['16:10', '16:55'],
+      ],
+    },
+  },
   offTarget: { now: '19:15', napStartedAt: '18:45' },
   lastWakeWindow: { now: '18:50', wokeAt: '18:25' },
   morning: { now: '08:05', wokeAt: '06:45' },
@@ -427,7 +440,14 @@ export function sampleBedtimePlanView(sample: BedtimePlanSample): BedtimePlanVie
   const tonight = (time: string) => at(time) + (slept ? 24 * 60 * PLAN_MINUTE_MS : 0);
   const ahead = usualWake
     ? planMorning(tonight(usualWake), at(now), tonight('20:00'), usual)
-    : planDay(state, at(now), at('20:00'), usual);
+    : planDay(
+        state,
+        at(now),
+        at('20:00'),
+        usual,
+        DEFAULT_WIND_DOWN_MINUTES,
+        slept?.naps.map(([start, end]) => at(end) - at(start)),
+      );
   const plan = slept
     ? withDay(
         ahead,

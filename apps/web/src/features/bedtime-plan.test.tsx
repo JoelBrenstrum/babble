@@ -106,6 +106,17 @@ describe('BedtimePlanSummary', () => {
     );
   });
 
+  it('switches to where the day ends up with no changes', async () => {
+    await userEvent.click(await renderSummary('lateNap'));
+    const sheet = screen.getByRole('dialog', { name: 'Bedtime plan' });
+    expect(within(sheet).getByRole('radio', { name: 'Aim for bedtime', checked: true })).toBeInTheDocument();
+    expect(steps(sheet).at(-1)).toContain('8:30 pm');
+
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'No changes' }));
+    expect(steps(sheet).at(-1)).toContain('8:50 pm');
+    expect(sheet).toHaveTextContent('If nothing changes, bedtime lands around 8:50 pm');
+  });
+
   it('looks back on the day once she is down for the night', async () => {
     await userEvent.click(await renderSummary('dayOver'));
     const past = screen.getByRole('list', { name: 'How today went' });

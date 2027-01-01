@@ -91,7 +91,7 @@ export function usePrediction(
 export function useBedtimePlan(
   client: BabbleClient,
   billingEnabled: boolean,
-  baby: Pick<BabyRow, 'id' | 'timezone' | 'birth_date'>,
+  baby: Pick<BabyRow, 'id' | 'timezone' | 'birth_date' | 'day_start_minutes'>,
   family: PlanHolder,
   now: Date,
   wanted = true,
@@ -105,11 +105,16 @@ export function useBedtimePlan(
         ? bedtimePlan(
             events,
             now,
-            { timeZone: baby.timezone, birthDate: baby.birth_date, night: nightSettingsFrom(settings) },
+            {
+              timeZone: baby.timezone,
+              birthDate: baby.birth_date,
+              night: nightSettingsFrom(settings),
+              dayStartMinutes: baby.day_start_minutes,
+            },
             settings.wind_down_minutes,
           )
         : null,
-    [enabled, events, settings, now, baby.timezone, baby.birth_date],
+    [enabled, events, settings, now, baby.timezone, baby.birth_date, baby.day_start_minutes],
   );
 }
 

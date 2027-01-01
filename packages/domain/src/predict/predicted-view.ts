@@ -11,7 +11,8 @@ import { DAY_MS, HOUR_MS, MINUTE_MS } from '../time/constants';
 import type { NightSettings } from '../time/night';
 
 export const PREDICTION_HORIZON_MS = 4 * HOUR_MS;
-const LOOKBACK_MS = 7 * DAY_MS;
+// Seven full days before today, plus the night before the first of them.
+const LOOKBACK_MS = 9 * DAY_MS;
 const FADED_OPACITY = 0.35;
 const NARROW_WINDOW_MS = 10 * MINUTE_MS;
 
@@ -30,6 +31,7 @@ export interface PredictionBaby {
   timeZone: string;
   birthDate?: string | null;
   night?: NightSettings | null;
+  dayStartMinutes?: number;
 }
 
 export function predictionSince(now: Date): string {
