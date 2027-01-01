@@ -1,7 +1,7 @@
 import { napTimeline } from '../events/sleep-stretches';
 import type { BabyEvent } from '../events/types';
 import { DAY_MS, MINUTE_MS } from '../time/constants';
-import { BEDTIME_FLEX_MS, WINDOW_GIVE, type UsualSleep } from './bedtime-forecast';
+import { BEDTIME_FLEX_MS, WINDOW_STRETCH, wakeWindowsFor, type UsualSleep } from './bedtime-forecast';
 
 const SAME_NAP_GAP_MS = 15 * MINUTE_MS;
 const FIVE_MINUTES_MS = 5 * MINUTE_MS;
@@ -83,23 +83,26 @@ export function isNightSleep({ start, end }: Omit<SleepSpan, 'asleepMs'>, isNigh
 export function idealDay(usualWake: number, bedtimeMs: number, usual: UsualSleep): IdealDay {
   const { wakeWindowMs, napMs } = usual;
   const option = (count: number) => {
-    const even = (bedtimeMs - usualWake - count * napMs) / (count + 1);
-    const window = Math.min(wakeWindowMs * (1 + WINDOW_GIVE), Math.max(wakeWindowMs * (1 - WINDOW_GIVE), even));
-    return { count, window, wake: bedtimeMs - count * napMs - (count + 1) * window };
+    const windows = wakeWindowsFor(usual, count);
+    const awake = windows.reduce((total, ms) => total + ms, 0);
+    const even = (bedtimeMs - usualWake - count * napMs) / awake;
+    const scale = Math.min(1 + WINDOW_STRETCH, Math.max(1, even));
+    return { windows: windows.map((ms) => ms * scale), scale, wake: bedtimeMs - count * napMs - awake * scale };
   };
-  const fit = ({ window, wake }: ReturnType<typeof option>) =>
-    Math.abs(wake - usualWake) + wakeWindowMs * Math.abs(Math.log(window / wakeWindowMs));
+  const fit = ({ scale, wake }: ReturnType<typeof option>) =>
+    Math.abs(wake - usualWake) + wakeWindowMs * Math.abs(Math.log(scale));
   let best = option(0);
   for (let count = 1; count <= MAX_NAPS; count += 1) {
     const next = option(count);
     if (fit(next) < fit(best)) best = next;
   }
-  const { count, window, wake } = best;
-  const naps = Array.from({ length: count }, (_, index) => {
-    const start = nearestFive(wake + (index + 1) * window + index * napMs);
+  let at = best.wake;
+  const naps = best.windows.slice(0, -1).map((window) => {
+    const start = nearestFive(at + window);
+    at += window + napMs;
     return { start, end: start + napMs };
   });
-  return { wake: nearestFive(wake), naps, bed: bedtimeMs };
+  return { wake: nearestFive(best.wake), naps, bed: bedtimeMs };
 }
 
 // Keeps the order and leaves out whichever entries of the longer list fit worst, so one extra or skipped nap doesn't

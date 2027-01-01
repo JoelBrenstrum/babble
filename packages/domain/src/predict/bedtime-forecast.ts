@@ -1,11 +1,13 @@
+import type { TypicalWakeWindows } from '../stats/insights';
 import { median } from '../stats/maths';
 import { HOUR_MS, MINUTE_MS } from '../time/constants';
 
 export const BEDTIME_FLEX_MS = 30 * MINUTE_MS;
-export const WINDOW_GIVE = 0.15;
+export const WINDOW_STRETCH = 0.15;
 
 const ROUND_TO_MS = 5 * MINUTE_MS;
 const SHORTEST_NAP_MS = 20 * MINUTE_MS;
+const SHORT_NAP_BY_MS = 10 * MINUTE_MS;
 const MIN_LONGER_NAPS = 2;
 const STALE_AFTER_MS = 3 * HOUR_MS;
 
@@ -13,6 +15,7 @@ export interface UsualSleep {
   wakeWindowMs: number;
   napMs: number;
   napLengths: readonly number[];
+  windows?: TypicalWakeWindows | null;
 }
 
 export type SleepState = { kind: 'awake' | 'asleep'; since: number } | null;
@@ -24,10 +27,12 @@ export interface ForecastStep {
   at: number;
   ideal: number;
   late: boolean;
+  shiftMs: number;
 }
 
 export interface Forecast {
   steps: ForecastStep[];
+  untouched: ForecastStep[];
   landing: number;
   drift: number;
   likelyWake: number | null;
@@ -36,16 +41,33 @@ export interface Forecast {
 
 interface Leg {
   kind: 'awake' | 'asleep';
+  order: number;
   ms: number;
   min: number;
   max: number;
 }
 
-const total = (legs: readonly Leg[]) => legs.reduce((sum, leg) => sum + leg.ms, 0);
-const outsideFlex = (landing: number, target: number) => Math.max(0, Math.abs(landing - target) - BEDTIME_FLEX_MS);
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+const total = (legs: readonly Leg[]) => sum(legs.map((leg) => leg.ms));
+const asleepMs = (legs: readonly Leg[]) => total(legs.filter((leg) => leg.kind === 'asleep'));
+const napCount = (legs: readonly Leg[]) => legs.filter((leg) => leg.kind === 'asleep').length;
 
 function roundAhead(at: number, now: number): number {
   return Math.max(now, Math.round(at / ROUND_TO_MS) * ROUND_TO_MS);
+}
+
+export function shortNapLimit(napsInDay: number): number {
+  if (napsInDay >= 5) return 2;
+  return napsInDay >= 3 ? 1 : 0;
+}
+
+export function wakeWindowFor(usual: UsualSleep, order: number, beforeBed: boolean): number {
+  const own = beforeBed ? usual.windows?.beforeBed : usual.windows?.byOrder[order - 1];
+  return own ?? usual.wakeWindowMs;
+}
+
+export function wakeWindowsFor(usual: UsualSleep, naps: number): number[] {
+  return Array.from({ length: naps + 1 }, (_, index) => wakeWindowFor(usual, index + 1, index === naps));
 }
 
 export function likelyWakeAt(since: number, now: number, usual: UsualSleep): number | null {
@@ -55,15 +77,20 @@ export function likelyWakeAt(since: number, now: number, usual: UsualSleep): num
   return usual.napLengths.length === 0 && elapsed < usual.napMs ? since + usual.napMs : null;
 }
 
-function legsAhead(state: NonNullable<SleepState>, naps: number, now: number, usual: UsualSleep): Leg[] {
+function legsAhead(
+  state: NonNullable<SleepState>,
+  naps: number,
+  now: number,
+  usual: UsualSleep,
+  napsDone: number,
+): Leg[] {
   const shortest = Math.min(usual.napMs, Math.max(SHORTEST_NAP_MS, usual.napMs / 2));
-  const awake: Leg = {
-    kind: 'awake',
-    ms: usual.wakeWindowMs,
-    min: usual.wakeWindowMs * (1 - WINDOW_GIVE),
-    max: usual.wakeWindowMs * (1 + WINDOW_GIVE),
+  const firstWindow = napsDone + (state.kind === 'awake' ? 1 : 2);
+  const awake = (index: number): Leg => {
+    const ms = wakeWindowFor(usual, firstWindow + index, index === naps);
+    return { kind: 'awake', order: firstWindow + index, ms, min: ms, max: ms * (1 + WINDOW_STRETCH) };
   };
-  const asleep: Leg = { kind: 'asleep', ms: usual.napMs, min: shortest, max: usual.napMs };
+  const nap = (order: number): Leg => ({ kind: 'asleep', order, ms: usual.napMs, min: shortest, max: usual.napMs });
   const elapsed = now - state.since;
   const atLeast = (leg: Leg): Leg => ({
     ...leg,
@@ -71,62 +98,67 @@ function legsAhead(state: NonNullable<SleepState>, naps: number, now: number, us
     min: Math.max(leg.min, elapsed),
     max: Math.max(leg.max, elapsed),
   });
-  const rest = Array.from({ length: naps }, () => [asleep, awake]).flat();
-  if (state.kind === 'awake') return [atLeast(awake), ...rest];
+  const rest = Array.from({ length: naps }, (_, index) => [nap(firstWindow + index), awake(index + 1)]).flat();
+  if (state.kind === 'awake') return [atLeast(awake(0)), ...rest];
   const length = (likelyWakeAt(state.since, now, usual) ?? now) - state.since;
-  return [atLeast({ kind: 'asleep', ms: length, min: Math.min(shortest, length), max: length }), awake, ...rest];
+  const running = { ...nap(napsDone + 1), ms: length, min: Math.min(shortest, length), max: length };
+  return [atLeast(running), awake(0), ...rest];
 }
 
-function cutNaps(legs: readonly Leg[], amount: number, running: boolean): Leg[] {
+function cutNaps(
+  legs: readonly Leg[],
+  amount: number,
+  usual: UsualSleep,
+  running: boolean,
+  napsSoFar: readonly number[],
+): Leg[] {
+  const limit = shortNapLimit(napsSoFar.length + napCount(legs));
+  const short = new Set(
+    napsSoFar.flatMap((length, index) => (length <= usual.napMs - SHORT_NAP_BY_MS ? [index + 1] : [])),
+  );
   const order = legs.map((_, index) => index).filter((index) => legs[index]!.kind === 'asleep');
   order.sort((a, b) => (running && a === 0 ? -1 : running && b === 0 ? 1 : b - a));
   const result = [...legs];
   let left = amount;
   for (const index of order) {
     const leg = result[index]!;
-    const cut = Math.min(left, leg.ms - leg.min);
+    const mayBeShort = short.size < limit && !short.has(leg.order - 1) && !short.has(leg.order + 1);
+    const min = mayBeShort ? leg.min : Math.max(leg.min, Math.min(leg.ms, usual.napMs));
+    const cut = Math.min(left, leg.ms - min);
     result[index] = { ...leg, ms: leg.ms - cut };
+    if (cut > 0 && leg.ms - cut < usual.napMs) short.add(leg.order);
     left -= cut;
   }
   return result;
 }
 
-function bendWakeWindows(legs: readonly Leg[], amount: number): Leg[] {
-  const room = (leg: Leg) => (leg.kind === 'asleep' ? 0 : amount > 0 ? leg.max - leg.ms : leg.ms - leg.min);
-  const available = legs.reduce((sum, leg) => sum + room(leg), 0);
-  if (available === 0) return [...legs];
-  const share = Math.sign(amount) * Math.min(1, Math.abs(amount) / available);
-  return legs.map((leg) => ({ ...leg, ms: leg.ms + room(leg) * share }));
+function stretchWakeWindows(legs: readonly Leg[], amount: number): Leg[] {
+  const result = [...legs];
+  const room = (leg: Leg) => (leg.kind === 'asleep' ? 0 : leg.max - leg.ms);
+  let left = amount;
+  for (const _ of legs) {
+    const open = result.map((_leg, index) => index).filter((index) => room(result[index]!) > 0);
+    const weights = sum(open.map((index) => result[index]!.order));
+    const share = left;
+    for (const index of open) {
+      const leg = result[index]!;
+      const change = Math.min(room(leg), (share * leg.order) / weights);
+      result[index] = { ...leg, ms: leg.ms + change };
+      left -= change;
+    }
+  }
+  return result;
 }
 
-function bendTowards(legs: readonly Leg[], start: number, target: number, running: boolean): Leg[] {
-  const over = start + total(legs) - target;
-  if (Math.abs(over) <= BEDTIME_FLEX_MS) return [...legs];
-  if (over < 0) return bendWakeWindows(legs, -over);
-  const cut = cutNaps(legs, over, running);
-  const stillOver = start + total(cut) - target - BEDTIME_FLEX_MS;
-  return stillOver > 0 ? bendWakeWindows(cut, -stillOver) : cut;
-}
-
-export function stepsBackFromBedtime(input: {
-  bedtimeMs: number;
-  nowMs: number;
-  wakeWindowMs: number;
-  napMs: number;
-}): ForecastStep[] {
-  const { bedtimeMs, nowMs, wakeWindowMs, napMs } = input;
-  const step = (kind: BedtimeStepKind, at: number): ForecastStep => ({ kind, at, ideal: at, late: false });
+export function stepsBackFromBedtime(input: UsualSleep & { bedtimeMs: number; nowMs: number }): ForecastStep[] {
+  const { bedtimeMs, nowMs, wakeWindowMs, napMs, windows } = input;
+  const step = (kind: BedtimeStepKind, at: number): ForecastStep => ({ kind, at, ideal: at, late: false, shiftMs: 0 });
   const steps = [step('bedtime', bedtimeMs)];
   if (wakeWindowMs + napMs <= 0) return steps;
-  for (let at = bedtimeMs - wakeWindowMs - napMs; at > nowMs; at -= wakeWindowMs + napMs) {
+  for (let at = bedtimeMs - (windows?.beforeBed ?? wakeWindowMs) - napMs; at > nowMs; at -= wakeWindowMs + napMs) {
     steps.unshift(step('asleep', at), step('awake', at + napMs));
   }
   return steps;
-}
-
-function idealAt(stepsToBed: number, target: number, usual: UsualSleep): number {
-  const naps = Math.floor(stepsToBed / 2);
-  return target - naps * (usual.wakeWindowMs + usual.napMs) - (stepsToBed % 2) * usual.wakeWindowMs;
 }
 
 export function isStale(state: SleepState, now: number, usual: UsualSleep): boolean {
@@ -138,57 +170,83 @@ export function forecastBedtime(
   now: number,
   target: number,
   usual: UsualSleep,
+  napsSoFar: readonly number[] = [],
 ): Forecast {
   const running = state.kind === 'asleep';
-  const option = (naps: number) => {
-    const natural = legsAhead(state, naps, now, usual);
-    const legs = bendTowards(natural, state.since, target, running);
-    const drift = state.since + total(natural);
-    return { natural, legs, drift, missedBy: outsideFlex(state.since + total(legs), target) };
-  };
-  let best = option(0);
-  for (let naps = 1; usual.wakeWindowMs + usual.napMs > 0; naps += 1) {
-    const next = option(naps);
-    const closer =
-      next.missedBy < best.missedBy ||
-      (next.missedBy === best.missedBy && Math.abs(next.drift - target) < Math.abs(best.drift - target));
-    if (closer) best = next;
-    if (next.drift >= target) break;
-  }
+  const landingOf = (legs: readonly Leg[]) => state.since + total(legs);
+  const miss = (legs: readonly Leg[]) => Math.abs(landingOf(legs) - target);
 
-  const { legs, natural, drift } = best;
-  const usualNapAt = state.since + usual.wakeWindowMs;
-  let at = state.since;
-  const steps = legs.map((leg, index): ForecastStep => {
-    at += leg.ms;
-    const kind = leg.kind === 'asleep' ? 'awake' : index === legs.length - 1 ? 'bedtime' : 'asleep';
-    const late = index === 0 && kind === 'asleep' && now - usualNapAt >= ROUND_TO_MS;
+  const days = [legsAhead(state, 0, now, usual, napsSoFar.length)];
+  while (usual.wakeWindowMs + usual.napMs > 0 && landingOf(days.at(-1)!) < target) {
+    days.push(legsAhead(state, days.length, now, usual, napsSoFar.length));
+  }
+  const natural = days.reduce((best, legs) => (miss(legs) < miss(best) ? legs : best));
+
+  const bend = (legs: Leg[]): Leg[] => {
+    const over = landingOf(legs) - target;
+    if (Math.abs(over) <= BEDTIME_FLEX_MS) return legs;
+    return over < 0
+      ? stretchWakeWindows(legs, -over - BEDTIME_FLEX_MS)
+      : cutNaps(legs, over - BEDTIME_FLEX_MS, usual, running, napsSoFar);
+  };
+  const option = (from: Leg[]) => {
+    const legs = bend(from);
+    const shifts = legs.map((leg, index) => leg.ms - from[index]!.ms);
     return {
-      kind,
-      late,
-      at: late ? usualNapAt : roundAhead(at, now),
-      ideal: idealAt(legs.length - 1 - index, target, usual),
+      from,
+      legs,
+      missedBy: Math.round(Math.max(0, miss(legs) - BEDTIME_FLEX_MS) / MINUTE_MS),
+      sleepLost: Math.max(0, asleepMs(natural) - asleepMs(legs)),
+      change: sum(shifts.map(Math.abs)) + Math.abs(napCount(from) - napCount(natural)) * usual.napMs,
     };
-  });
-  const latestWake = target + BEDTIME_FLEX_MS - total(natural.slice(1));
+  };
+  const best =
+    miss(natural) <= BEDTIME_FLEX_MS
+      ? option(natural)
+      : days
+          .map(option)
+          .reduce((a, b) =>
+            (b.missedBy - a.missedBy || b.sleepLost - a.sleepLost || b.change - a.change) < 0 ? b : a,
+          );
+
+  const stepsFrom = (legs: readonly Leg[], usualLegs: readonly Leg[]): ForecastStep[] => {
+    const usualNapAt = state.since + wakeWindowFor(usual, legs[0]!.order, legs.length === 1);
+    let at = state.since;
+    return legs.map((leg, index): ForecastStep => {
+      at += leg.ms;
+      const kind = leg.kind === 'asleep' ? 'awake' : index === legs.length - 1 ? 'bedtime' : 'asleep';
+      const late =
+        index === 0 && kind === 'asleep' && now - usualNapAt >= ROUND_TO_MS && roundAhead(at, now) - now < ROUND_TO_MS;
+      return {
+        kind,
+        late,
+        at: late ? usualNapAt : roundAhead(at, now),
+        ideal: target - total(usualLegs.slice(index + 1)),
+        shiftMs: leg.ms - usualLegs[index]!.ms,
+      };
+    });
+  };
+  const steps = stepsFrom(best.legs, best.from);
+  const untouched = stepsFrom(natural, natural);
+  const latestWake = target + BEDTIME_FLEX_MS - total(best.from.slice(1));
   const wakeBy = Math.floor(latestWake / ROUND_TO_MS) * ROUND_TO_MS;
   return {
     steps,
+    untouched,
     landing: steps.at(-1)!.at,
-    drift: roundAhead(drift, now),
+    drift: untouched.at(-1)!.at,
     likelyWake: running ? likelyWakeAt(state.since, now, usual) : null,
     wakeBy: running && wakeBy > now ? wakeBy : null,
   };
 }
 
-export function morningRange(
-  usualWake: number,
-  target: number,
-  usual: Pick<UsualSleep, 'wakeWindowMs' | 'napMs'>,
-): { from: number; to: number } {
-  const cycle = usual.wakeWindowMs + usual.napMs;
-  const daytime = target - usualWake - usual.wakeWindowMs;
-  const naps = cycle > 0 ? Math.max(0, Math.round(daytime / cycle)) : 0;
-  const ideal = target - usual.wakeWindowMs - naps * cycle;
+export function morningRange(usualWake: number, target: number, usual: UsualSleep): { from: number; to: number } {
+  const wakeFor = (naps: number) => target - sum(wakeWindowsFor(usual, naps)) - naps * usual.napMs;
+  let ideal = wakeFor(0);
+  for (let naps = 1; usual.wakeWindowMs + usual.napMs > 0 && ideal > usualWake; naps += 1) {
+    const next = wakeFor(naps);
+    if (Math.abs(next - usualWake) > Math.abs(ideal - usualWake)) break;
+    ideal = next;
+  }
   return { from: ideal - BEDTIME_FLEX_MS, to: ideal + BEDTIME_FLEX_MS };
 }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DetailSheet, DetailSheetLabel } from '#/components/ui/detail-sheet';
+import { Segmented } from '#/components/ui/segmented';
 import { StatusMessage } from '#/components/ui/status';
 import { PlusBadge } from '#/features/plus-dialog';
 import { cn } from '#/lib/cn';
@@ -110,6 +111,39 @@ function PastRows({ past }: { past: NonNullable<BedtimePlanView['past']> }) {
   );
 }
 
+function PlanBody({ view }: { view: BedtimePlanView }) {
+  const [showUnchanged, setShowUnchanged] = useState(false);
+  const unchanged = showUnchanged ? view.unchanged : null;
+  const shown = unchanged ?? view;
+  return (
+    <>
+      {view.unchanged && (
+        <Segmented<'aim' | 'unchanged'>
+          label="What to show"
+          value={unchanged ? 'unchanged' : 'aim'}
+          onChange={(choice) => setShowUnchanged(choice === 'unchanged')}
+          options={[
+            { value: 'aim', label: 'Aim for bedtime' },
+            { value: 'unchanged', label: 'No changes' },
+          ]}
+        />
+      )}
+      <p
+        className={cn(
+          'tabular rounded-tile px-3 py-2.5 text-body font-semibold',
+          shown.outlook.offTarget ? 'bg-caution-soft text-on-caution' : 'bg-sleep-soft text-on-sleep',
+        )}
+      >
+        {shown.outlook.text}
+      </p>
+      {view.past && !view.night && <PastRows past={view.past} />}
+      <DetailSheetLabel>{unchanged ? 'If nothing changes' : 'Aim for these times'}</DetailSheetLabel>
+      <PlanRows label="Steps to bedtime" rows={shown.rows} />
+      {view.past && view.night && <PastRows past={view.past} />}
+    </>
+  );
+}
+
 function BedtimePlanSheet({
   view,
   plus,
@@ -142,18 +176,7 @@ function BedtimePlanSheet({
           Change
         </span>
       </Link>
-      <p
-        className={cn(
-          'tabular rounded-tile px-3 py-2.5 text-body font-semibold',
-          view.outlook.offTarget ? 'bg-caution-soft text-on-caution' : 'bg-sleep-soft text-on-sleep',
-        )}
-      >
-        {view.outlook.text}
-      </p>
-      {view.past && !view.night && <PastRows past={view.past} />}
-      <DetailSheetLabel>Aim for these times</DetailSheetLabel>
-      <PlanRows label="Steps to bedtime" rows={view.rows} />
-      {view.past && view.night && <PastRows past={view.past} />}
+      <PlanBody view={view} />
       <p
         className={cn(
           'flex items-start gap-2 rounded-tile px-3 py-2.5 text-meta text-ink-2',
