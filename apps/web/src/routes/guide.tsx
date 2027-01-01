@@ -12,10 +12,7 @@ export const Route = createFileRoute('/guide')({
       },
     ],
   }),
-  loader: async ({ context }) => {
-    const { data } = await context.babble.client.auth.getSession();
-    return { signedIn: Boolean(data.session) };
-  },
+  loader: ({ context }) => ({ signedIn: context.babble.savedSession() !== null }),
   component: GuideRoute,
 });
 

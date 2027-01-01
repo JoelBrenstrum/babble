@@ -47,6 +47,6 @@ export function useNewRelease(): boolean {
 }
 
 export async function reloadForRelease(stillWanted: () => boolean = () => true): Promise<void> {
-  await adoptNewRelease(fetchReleaseId);
+  await adoptNewRelease(fetchReleaseId, stillWanted);
   if (stillWanted()) reloadPage();
 }

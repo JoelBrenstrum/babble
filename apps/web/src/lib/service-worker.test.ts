@@ -84,7 +84,7 @@ describe('adoptNewRelease', () => {
     expect([...saved]).toEqual(['other']);
 
     const second = register(new FakeWorker('installing'));
-    await adoptNewRelease(serverRelease, 5);
+    await adoptNewRelease(serverRelease, undefined, 5);
     expect(second.unregister).toHaveBeenCalled();
   });
 
@@ -111,15 +111,42 @@ describe('adoptNewRelease', () => {
   it('gives up on a version check that never answers and keeps the worker', async () => {
     const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`);
     register(null);
-    await adoptNewRelease(() => new Promise(() => undefined), 5);
+    await adoptNewRelease(() => new Promise(() => undefined), undefined, 5);
     expect(saved.size).toBe(1);
   });
 
   it('gives up on an update that never finishes and lets the server answer the next load', async () => {
     const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`);
     const registration = register(null, () => new Promise(() => undefined));
-    await adoptNewRelease(serverRelease, 5);
+    await adoptNewRelease(serverRelease, undefined, 5);
     expect(registration.unregister).toHaveBeenCalled();
     expect(saved.size).toBe(0);
+  });
+
+  it('keeps a release that finished saving just after the time limit', async () => {
+    const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`);
+    let finishUpdate = () => {};
+    const registration = register(null, () => new Promise((resolve) => (finishUpdate = resolve)));
+    let checks = 0;
+    const release = async () => {
+      checks += 1;
+      if (checks === 2) {
+        saved.add(`${SHELL_CACHE_PREFIX}r2`);
+        finishUpdate();
+      }
+      return 'r2';
+    };
+    await adoptNewRelease(release, undefined, 5);
+    expect(checks).toBe(2);
+    expect(registration.unregister).not.toHaveBeenCalled();
+    expect(saved.size).toBe(2);
+  });
+
+  it('keeps the saved page when the reload is no longer wanted', async () => {
+    const saved = saveCaches(`${SHELL_CACHE_PREFIX}r1`);
+    const registration = register(null);
+    await adoptNewRelease(serverRelease, () => false);
+    expect(registration.unregister).not.toHaveBeenCalled();
+    expect(saved.size).toBe(1);
   });
 });

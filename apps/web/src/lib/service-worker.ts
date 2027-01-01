@@ -60,6 +60,7 @@ async function removeWorker(registration: ServiceWorkerRegistration): Promise<vo
 // If it can't, removing the worker sends the next load to the server, as long as the server can be reached.
 export async function adoptNewRelease(
   serverRelease: () => Promise<string | null>,
+  stillWanted: () => boolean = () => true,
   timeoutMs = WORKER_UPDATE_TIMEOUT_MS,
 ): Promise<void> {
   const registration = await currentRegistration().catch(() => undefined);
@@ -67,8 +68,11 @@ export async function adoptNewRelease(
   const deadline = Date.now() + timeoutMs;
   const release = await within(serverRelease(), timeoutMs, null);
   if (release === null) return;
-  if (await within(updateWorker(registration, release), deadline - Date.now(), false)) return;
+  const update = updateWorker(registration, release);
+  if (await within(update, deadline - Date.now(), false)) return;
   // The connection may have dropped during the update, and then the saved page is the only one left.
   if ((await within(serverRelease(), Math.min(timeoutMs, REACHABLE_TIMEOUT_MS), null)) === null) return;
+  const finishedLate = await within(update, 0, false);
+  if (finishedLate || !stillWanted()) return;
   await removeWorker(registration).catch(() => undefined);
 }
