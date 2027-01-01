@@ -1,5 +1,5 @@
 import type { BabyEvent } from '@babble/domain';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { eventChangeFrom } from '../events';
 import { sampleBaby, sampleEvents, sampleRunningFeed, sampleRunningSleep } from '../fixtures';
@@ -253,12 +253,25 @@ describe('applyEventChange', () => {
   });
 
   it('refetches everything for an unknown change without waiting on a stuck refresh', async () => {
-    const { client, queryClient, invalidate } = setup();
-    void queryClient
-      .fetchQuery({ queryKey: queryKeys.latestEvents(babyId), queryFn: () => new Promise<BabyEvent[]>(() => {}) })
-      .catch(() => {});
-    await applyEventChange(queryClient, client, babyId, { id: null, updatedAt: null, deletedAt: null });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.events(babyId) });
+    const queryClient = new QueryClient();
+    const queryKey = queryKeys.latestEvents(babyId);
+    const fresh = [nappy('fresh', 1)];
+    let calls = 0;
+    queryClient.setQueryData(queryKey, [] as BabyEvent[]);
+    const stop = new QueryObserver(queryClient, {
+      queryKey,
+      queryFn: () => (++calls === 1 ? new Promise<BabyEvent[]>(() => {}) : Promise.resolve(fresh)),
+      staleTime: Infinity,
+    }).subscribe(() => {});
+    void queryClient.refetchQueries({ queryKey });
+
+    await applyEventChange(queryClient, fakeClient(() => ({ body: row })).client, babyId, {
+      id: null,
+      updatedAt: null,
+      deletedAt: null,
+    });
+    stop();
+    expect(queryClient.getQueryData(queryKey)).toEqual(fresh);
   });
 
   it('falls back to invalidating everything without an id or when the fetch fails', async () => {

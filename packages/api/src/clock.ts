@@ -52,11 +52,16 @@ export async function trySyncClock(client: BabbleClient): Promise<ClockSync> {
   const sentAt = Date.now();
   const { data, error } = await client.rpc('server_time');
   const receivedAt = Date.now();
-  if (error || typeof data !== 'string' || receivedAt - sentAt > MAX_SYNC_ROUND_TRIP_MS) {
+  const roundTripMs = receivedAt - sentAt;
+  if (roundTripMs < 0) {
+    // The device clock moved back mid-request, so the offset we have is wrong too.
+    bestRoundTripMs = Infinity;
+    return { ok: false, offsetMs };
+  }
+  if (error || typeof data !== 'string' || roundTripMs > MAX_SYNC_ROUND_TRIP_MS) {
     return { ok: false, offsetMs };
   }
   const measured = computeClockOffset(sentAt, data, receivedAt);
-  const roundTripMs = receivedAt - sentAt;
   if (isBetterOffset(measured, roundTripMs, offsetMs, bestRoundTripMs)) {
     offsetMs = measured;
     bestRoundTripMs = roundTripMs;
