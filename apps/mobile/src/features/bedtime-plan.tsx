@@ -47,8 +47,8 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
         <View className="flex-row items-center gap-2">
           <Text className={`flex-1 text-body ${weight} ${accent ?? 'text-ink'}`}>{row.title}</Text>
           {row.tag && (
-            <View className="h-6 justify-center rounded-full bg-raised px-2">
-              <Text className={`font-bold text-caption ${accent ?? 'text-ink'}`}>{row.tag}</Text>
+            <View className={`h-6 justify-center rounded-full px-2 ${accent ? 'bg-raised' : 'bg-surface'}`}>
+              <Text className={`font-bold text-caption ${accent ?? 'text-ink-2'}`}>{row.tag}</Text>
             </View>
           )}
           <Text
@@ -62,6 +62,26 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
         )}
       </View>
     </View>
+  );
+}
+
+function PlanRows({ rows }: { rows: readonly BedtimePlanRow[] }) {
+  return (
+    <View className="gap-0.5">
+      {rows.map((row) => (
+        <PlanRow key={`${row.kind} ${row.time}`} row={row} />
+      ))}
+    </View>
+  );
+}
+
+function PastRows({ past }: { past: NonNullable<BedtimePlanView['past']> }) {
+  return (
+    <>
+      <DetailSheetLabel>{past.title}</DetailSheetLabel>
+      <PlanRows rows={past.rows} />
+      {past.note && <Text className="px-3 font-sans text-meta text-ink-2">{past.note}</Text>}
+    </>
   );
 }
 
@@ -111,12 +131,10 @@ function BedtimePlanSheet({
           {view.outlook.text}
         </Text>
       </View>
+      {view.past && !view.night && <PastRows past={view.past} />}
       <DetailSheetLabel>Aim for these times</DetailSheetLabel>
-      <View className="gap-0.5">
-        {view.rows.map((row) => (
-          <PlanRow key={`${row.kind} ${row.time}`} row={row} />
-        ))}
-      </View>
+      <PlanRows rows={view.rows} />
+      {view.past && view.night && <PastRows past={view.past} />}
       <View className={`flex-row items-start gap-2 rounded-tile px-3 py-2.5 ${view.typical ? 'bg-surface' : ''}`}>
         <BasisIcon size={15} color={muted} strokeWidth={2.5} style={{ marginTop: 2 }} />
         <Text className="flex-1 font-sans text-meta text-ink-2">{view.basis}</Text>

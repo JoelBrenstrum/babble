@@ -83,6 +83,22 @@ describe('BedtimePlanSummary', () => {
     expect(screen.getByText('Sleeping until 4:35 pm still fits bedtime by 8:30 pm')).toBeTruthy();
   });
 
+  it('lists the naps so far beside their ideal times', async () => {
+    await renderSummary('drifted');
+    await openPlan();
+    expect(screen.getByText('The day so far')).toBeTruthy();
+    expect(screen.getByText('Woke up')).toBeTruthy();
+    expect(screen.getByText('Ideal 6:45 am')).toBeTruthy();
+    expect(screen.getAllByText('Nap')).toHaveLength(3);
+  });
+
+  it('looks back on the day once she is down for the night', async () => {
+    await renderSummary('dayOver');
+    await openPlan();
+    expect(screen.getByText('How today went')).toBeTruthy();
+    expect(screen.getByText('3 naps in all. The ideal day has 5.')).toBeTruthy();
+  });
+
   it('explains when the times are typical for the age', async () => {
     await renderSummary('typical');
     await openPlan();

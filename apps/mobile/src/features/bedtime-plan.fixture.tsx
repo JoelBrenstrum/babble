@@ -20,6 +20,8 @@ export default {
   'Nap running': <Plan sample="napRunning" />,
   'Bringing bedtime back': <Plan sample="lateNap" />,
   'Later bedtime': <Plan sample="offTarget" />,
+  'Whole day, drifting': <Plan sample="drifted" />,
+  'Day over': <Plan sample="dayOver" />,
   Overnight: <Plan sample="overnight" />,
   'Last wake window': <Plan sample="lastWakeWindow" />,
   'Morning, 11 steps': <Plan sample="morning" />,
