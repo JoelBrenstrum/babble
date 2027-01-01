@@ -1,4 +1,5 @@
 export * from './auth';
+export * from './auth-effects';
 export * from './dev';
 export * from './device-link';
 export * from './device-name';

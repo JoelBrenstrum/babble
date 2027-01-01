@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { authEffects } from './auth-listener';
+import { authEffects } from './auth-effects';
 
 describe('authEffects', () => {
   it('does nothing for the first session event', () => {
     expect(authEffects('INITIAL_SESSION', undefined, 'u1')).toEqual({ accountChanged: false, refresh: false });
   });
 
-  it('refreshes without clearing on a repeated sign-in of the same account', () => {
-    expect(authEffects('SIGNED_IN', 'u1', 'u1')).toEqual({ accountChanged: false, refresh: true });
+  it('ignores a repeated sign-in of the same account', () => {
+    expect(authEffects('SIGNED_IN', 'u1', 'u1')).toEqual({ accountChanged: false, refresh: false });
   });
 
   it('clears and refreshes when a different account signs in', () => {

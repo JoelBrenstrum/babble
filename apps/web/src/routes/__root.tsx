@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { authEventUserId, syncClock, toBabbleError } from '@babble/api';
+import { authEffects, authEventUserId, syncClock, toBabbleError } from '@babble/api';
 import { NotifyProvider, refetchFailed, type Notify } from '@babble/api/react';
 import {
   HeadContent,
@@ -17,7 +17,6 @@ import { Button } from '#/components/ui/button';
 import { PageSpinner } from '#/components/ui/spinner';
 import { StatusMessage } from '#/components/ui/status';
 import { ToastProvider, useToast } from '#/components/ui/toast';
-import { authEffects } from '#/lib/auth-listener';
 import { loadBabble } from '#/lib/babble';
 import { configProblem } from '#/lib/config-problem';
 import { clearPersistedQueries } from '#/lib/query-persistence';

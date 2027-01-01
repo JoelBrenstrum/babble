@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-export const RESUME_REFRESH_AFTER_MS = 60_000;
+export const RESUME_REFRESH_AFTER_MS = 30_000;
 export const RESUME_STALL_MS = 15_000;
 
 export function shouldRefreshOnResume(hiddenAt: number | null, now: number, threshold = RESUME_REFRESH_AFTER_MS) {

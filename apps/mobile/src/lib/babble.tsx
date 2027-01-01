@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import {
-  accountChanged,
+  authEffects,
   createBabbleClient,
   fetchAsSignedIn,
   fetchWithDeviceName,
@@ -115,13 +115,14 @@ function ConfiguredProvider({
       });
     const applyAuth = (event: string, next: Session | null) => {
       const nextUserId = next?.user.id ?? null;
-      if (accountChanged(userId, nextUserId)) {
+      const effects = authEffects(event, userId, nextUserId);
+      if (effects.accountChanged) {
         queryClient.clear();
         setAccountEpoch((epoch) => epoch + 1);
       }
       userId = nextUserId;
       setSession(next);
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') void queryClient.invalidateQueries();
+      if (effects.refresh) void queryClient.invalidateQueries();
       if (event === 'TOKEN_REFRESHED') void refetchFailed(queryClient);
     };
     const { data } = client.auth.onAuthStateChange((event, next) => {
