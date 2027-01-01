@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import { cacheVersionFor } from './src/lib/cache-version';
 import { SECURITY_HEADERS } from './src/lib/security-headers';
+import { serviceWorker } from './src/service-worker/plugin';
 
 export default defineConfig(({ mode }) => {
   // Server functions read process.env; in dev, fill it from .env without overriding real environment variables.
@@ -27,6 +28,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       tanstackStart(),
       viteReact(),
+      serviceWorker(process.env.BABBLE_RELEASE),
     ],
   };
 });

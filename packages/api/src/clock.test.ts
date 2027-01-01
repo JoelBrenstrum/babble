@@ -81,6 +81,21 @@ describe('tappedAt', () => {
     await syncClock(fakeClient(() => ({ body: '2026-10-06T10:02:00Z' })).client);
     expect(clock.tappedAt()).toBe('2026-10-06T10:02:00.000Z');
   });
+
+  it('leaves the time to the server again when the device clock moves back during a sync', async () => {
+    vi.useFakeTimers({ now: new Date('2026-10-06T10:00:00Z'), toFake: ['Date'] });
+    const steady = fakeClient(() => ({ body: new Date().toISOString() })).client;
+    await syncClock(steady);
+    const movedBack = fakeClient(() => {
+      vi.setSystemTime(new Date('2026-10-06T09:00:00Z'));
+      return { body: '2026-10-06T10:00:00Z' };
+    }).client;
+    expect(await trySyncClock(movedBack)).toEqual({ ok: false, offsetMs: 0 });
+    expect(clock.tappedAt()).toBeUndefined();
+
+    await syncClock(fakeClient(() => ({ body: '2026-10-06T10:00:00Z' })).client);
+    expect(clock.tappedAt()).toBe('2026-10-06T10:00:00.000Z');
+  });
 });
 
 describe('elapsedSinceDeviceTime', () => {

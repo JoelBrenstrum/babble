@@ -17,8 +17,8 @@ The signal drops at 3am and someone still needs to start a feed, switch sides an
 - Session RPCs take an optional tap time (`start_at`, `switch_at`, `pause_at`, `resume_at`, `end_at`) and clamp it. The apps send it once the clock has synced. `resume_feed` and `resume_sleep` still stamp `now()`.
 - `start_session` creates the event ID on the server. `save_event` already accepts an ID from the app.
 - No writes are queued or retried. A failed `useMutation` shows a toast and the entry is lost.
-- The `QueryClient`s exist only in memory. Route guards call `ensureQueryData`, so a cold start with no connection never gets past the spinner.
-- There's no service worker, so the PWA can't open with no connection.
+- Web saves the query cache in IndexedDB for 7 days, keeping the 20 most recent event windows. Mobile's `QueryClient` still exists only in memory, so a cold start with no connection never gets past the spinner there.
+- On web, a service worker keeps the app page and built assets on the device, so the PWA opens with no connection. It never stores API or auth responses.
 - `save_event` upserts without checking the version, so a stale edit overwrites newer changes.
 - Already in place: client-side IDs and times (D4), soft deletes, `applySessionAction`, the clock offset, the chair offline screen, the `home-offline` design and `useOnline`.
 

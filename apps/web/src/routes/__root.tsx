@@ -1,6 +1,6 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { syncClock, toBabbleError } from '@babble/api';
-import { NotifyProvider, type Notify } from '@babble/api/react';
+import { authEffects, authEventUserId, syncClock, toBabbleError } from '@babble/api';
+import { NotifyProvider, refetchFailed, type Notify } from '@babble/api/react';
 import {
   HeadContent,
   Outlet,
@@ -17,7 +17,6 @@ import { Button } from '#/components/ui/button';
 import { PageSpinner } from '#/components/ui/spinner';
 import { StatusMessage } from '#/components/ui/status';
 import { ToastProvider, useToast } from '#/components/ui/toast';
-import { authEffects } from '#/lib/auth-listener';
 import { loadBabble } from '#/lib/babble';
 import { configProblem } from '#/lib/config-problem';
 import { clearPersistedQueries } from '#/lib/query-persistence';
@@ -25,6 +24,7 @@ import { themeBootScript, themeColorMeta } from '#/lib/theme';
 import { reloadForRelease, useNewRelease } from '#/lib/release';
 import { reloadPage } from '#/lib/reload';
 import { useResumeRefresh } from '#/lib/resume';
+import { registerServiceWorker } from '#/lib/service-worker';
 import { clearAccountStorage } from '#/lib/storage';
 import appCss from '../styles.css?url';
 
@@ -91,15 +91,17 @@ function RootComponent() {
     };
   }, [babble]);
 
+  useEffect(() => registerServiceWorker(), []);
+
   const reloadStuckNavigation = useCallback(() => {
     if (router.state.status === 'pending') void router.invalidate();
   }, [router]);
   const resume = useResumeRefresh(queryClient, reloadStuckNavigation);
 
   useEffect(() => {
-    let userId: string | null | undefined;
+    let userId: string | null | undefined = babble.startedAs ?? undefined;
     const { data } = babble.client.auth.onAuthStateChange((event, session) => {
-      const nextUserId = session?.user.id ?? null;
+      const nextUserId = authEventUserId(event, session?.user.id ?? null, babble.savedSession()?.user.id ?? null);
       const effects = authEffects(event, userId, nextUserId);
       if (effects.accountChanged) {
         clearAccountStorage();
@@ -110,6 +112,8 @@ function RootComponent() {
       if (effects.refresh) {
         void queryClient.invalidateQueries();
         void router.invalidate();
+      } else if (event === 'TOKEN_REFRESHED') {
+        void refetchFailed(queryClient);
       }
     });
     return () => data.subscription.unsubscribe();
@@ -144,7 +148,7 @@ function ReleaseBanner() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const newRelease = useNewRelease();
   if (!newRelease || pathname === '/chair') return null;
-  return <UpdateBanner onRefresh={reloadForRelease} />;
+  return <UpdateBanner onRefresh={() => void reloadForRelease()} />;
 }
 
 function RootError({ error, reset }: ErrorComponentProps) {

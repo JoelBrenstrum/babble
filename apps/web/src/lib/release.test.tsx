@@ -2,7 +2,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchReleaseId, isNewRelease, parseReleaseId, RELEASE_ID, useNewRelease } from './release';
+import { fetchReleaseId, isNewRelease, parseReleaseId, RELEASE_ID, reloadForRelease, useNewRelease } from './release';
+import { reloadPage } from './reload';
+
+vi.mock('./reload', () => ({ reloadPage: vi.fn() }));
 
 describe('release checks', () => {
   it('reads the release id from the version endpoint body', () => {
@@ -50,5 +53,22 @@ describe('useNewRelease', () => {
     const { result } = renderHook(() => useNewRelease(), { wrapper });
     await waitFor(() => expect(fetcher).toHaveBeenCalled());
     expect(result.current).toBe(false);
+  });
+});
+
+describe('reloadForRelease', () => {
+  afterEach(() => vi.mocked(reloadPage).mockClear());
+
+  it('reloads once the release is ready', async () => {
+    await reloadForRelease();
+    expect(reloadPage).toHaveBeenCalledOnce();
+  });
+
+  it('does not reload when the screen came back into use while it waited', async () => {
+    let idle = true;
+    const reloading = reloadForRelease(() => idle);
+    idle = false;
+    await reloading;
+    expect(reloadPage).not.toHaveBeenCalled();
   });
 });

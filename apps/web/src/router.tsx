@@ -23,7 +23,15 @@ const requestNonce = createIsomorphicFn()
 export function getRouter() {
   captureInstallPrompt();
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { staleTime: 30_000, gcTime: PERSIST_MAX_AGE_MS, retry: 1 } },
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        gcTime: PERSIST_MAX_AGE_MS,
+        retry: 1,
+        // useResumeRefresh refetches when the app comes back, so refetching on focus as well would load everything twice.
+        refetchOnWindowFocus: false,
+      },
+    },
   });
   if (typeof window !== 'undefined') setupQueryPersistence(queryClient);
   return createRouter({
