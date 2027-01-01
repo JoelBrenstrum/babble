@@ -1,4 +1,4 @@
-import { clock, eventListQuery, type BabbleClient } from '@babble/api';
+import { clock, eventListQuery, newEventId, type BabbleClient } from '@babble/api';
 import { useAsyncAction, useCustomTitles, useDeleteEvent, useSaveEvent } from '@babble/api/react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -50,6 +50,8 @@ export function EventForm({
   onDone: () => void;
 }) {
   const [draft, setDraft] = useState<EventDraft>(initial);
+  // Kept across retries, so saving again after a timeout updates the entry instead of adding a second one.
+  const [newId] = useState(() => newEventId());
   const [errors, setErrors] = useState<DraftErrors>({});
   const [retryWithoutAmounts, setRetryWithoutAmounts] = useState(false);
   const saving = useAsyncAction();
@@ -72,7 +74,7 @@ export function EventForm({
     setErrors(found);
     if (hasErrors(found)) return;
     setRetryWithoutAmounts(skipAmounts);
-    const saved = await saving.run(() => save.mutateAsync({ draft: target, id: event?.id }));
+    const saved = await saving.run(() => save.mutateAsync({ draft: target, id: event?.id ?? newId, previous: event }));
     if (!saved) return;
     onSaved?.(target);
     onDone();

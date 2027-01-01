@@ -13,6 +13,7 @@ export type * from './types';
 export type { Database } from './database.types';
 export * from './onboarding';
 export * from './events';
+export { newEventId } from './event-id';
 export * from './nap';
 export {
   clock,

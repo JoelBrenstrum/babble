@@ -86,6 +86,34 @@ describe('optimistic session hooks', () => {
   });
 });
 
+describe('useSaveEvent', () => {
+  const nappies = queryKeys.eventList(babyId, ['nappy']);
+  const draft = emptyDraft('nappy', NOW);
+
+  it('shows the saved entry without waiting for the lists to refetch', async () => {
+    const { client, requests, queryClient, wrapper } = setup(() => ({ body: 'event-9' }));
+    queryClient.setQueryData<BabyEvent[]>(nappies, []);
+    vi.mocked(queryClient.invalidateQueries).mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useSaveEvent(client, babyId), { wrapper });
+    await act(async () => void (await result.current.mutateAsync({ draft, id: 'event-9' })));
+    expect(requests[0]!.body).toMatchObject({ event: { id: 'event-9' } });
+    expect(queryClient.getQueryData<BabyEvent[]>(nappies)).toMatchObject([{ id: 'event-9', type: 'nappy' }]);
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.events(babyId) });
+  });
+
+  it('replaces the entry when it is saved again', async () => {
+    const { client, queryClient, wrapper } = setup(() => ({ body: 'event-9' }));
+    queryClient.setQueryData<BabyEvent[]>(nappies, []);
+    const { result } = renderHook(() => useSaveEvent(client, babyId), { wrapper });
+    await act(async () => void (await result.current.mutateAsync({ draft, id: 'event-9' })));
+    const [previous] = queryClient.getQueryData<BabyEvent[]>(nappies)!;
+    await act(
+      async () => void (await result.current.mutateAsync({ draft: { ...draft, notes: 'x' }, id: 'event-9', previous })),
+    );
+    expect(queryClient.getQueryData<BabyEvent[]>(nappies)).toMatchObject([{ id: 'event-9', notes: 'x' }]);
+  });
+});
+
 describe('plain event hooks', () => {
   const failing = () => ({ status: 500, body: { message: 'down' } });
   const cases: [

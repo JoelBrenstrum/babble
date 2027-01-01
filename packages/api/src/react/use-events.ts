@@ -1,5 +1,6 @@
 import {
   applySessionAction,
+  savedEvent,
   sessionNoun,
   stampAction,
   startedSession,
@@ -34,9 +35,9 @@ import {
   type SleepChanges,
 } from '../events';
 import { runNapAction, type DataNapAction } from '../nap';
-import { babySettingsQuery, runningEventsQuery } from '../queries';
+import { babySettingsQuery, queryKeys, runningEventsQuery } from '../queries';
 import { autoEndStaleSessions } from './auto-end';
-import { applyEventChange } from './event-cache';
+import { applyEventChange, patchEventQueries } from './event-cache';
 import { useNotify, type Notify } from './notify';
 import {
   addToRunning,
@@ -162,9 +163,23 @@ function withVariables<V, R, C>(mutation: UseMutationResult<R, Error, V, C>, pre
   return { ...mutation, mutate, mutateAsync };
 }
 
+interface SaveVariables {
+  draft: EventDraft;
+  id?: string;
+  previous?: BabyEvent;
+}
+
 export function useSaveEvent(client: BabbleClient, babyId: string) {
+  const queryClient = useQueryClient();
   return useEventMutation(babyId, {
-    mutationFn: ({ draft, id }: { draft: EventDraft; id?: string }) => saveEvent(client, babyId, draft, id),
+    mutationFn: ({ draft, id }: SaveVariables) => saveEvent(client, babyId, draft, id),
+    onSuccess: async ({ draft, previous }, _, id) => {
+      // A list request that left before the save would come back without the entry.
+      await queryClient.cancelQueries({ queryKey: queryKeys.events(babyId) });
+      const savedAt = clock.now().toISOString();
+      patchEventQueries(queryClient, babyId, savedEvent(draft, { id, babyId, savedAt, previous }));
+    },
+    waitForRefresh: false,
   });
 }
 
@@ -271,6 +286,7 @@ export function useSaveSleepDetails(client: BabbleClient, babyId: string) {
     }),
     toastErrors: true,
     session: true,
+    waitForRefresh: false,
   });
 }
 
@@ -284,6 +300,7 @@ export function useSavePumpAmounts(client: BabbleClient, babyId: string) {
     }),
     toastErrors: true,
     session: true,
+    waitForRefresh: false,
   });
 }
 
