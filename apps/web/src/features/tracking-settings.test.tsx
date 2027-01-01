@@ -100,6 +100,25 @@ describe('BabyTrackingSettings night and errors', () => {
     expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { night_start_minutes: 1200 });
   });
 
+  it('keeps the last choice when two are made before the first is saved', async () => {
+    current = settings;
+    updateBabySettings.mockReset();
+    let finishFirst = (_saved: BabySettings) => {};
+    updateBabySettings.mockReturnValueOnce(new Promise<BabySettings>((resolve) => (finishFirst = resolve)));
+    updateBabySettings.mockResolvedValueOnce({ ...settings, nappy_prompt: 'feed_end' });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BabyTrackingSettings client={fixtureClient} babyId={sampleBaby.id} disabled={false} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'After the first side' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'When the feed ends' }));
+    expect(updateBabySettings).toHaveBeenCalledTimes(1);
+    finishFirst({ ...settings, nappy_prompt: 'first_side' });
+    expect(await screen.findByRole('checkbox', { name: 'When the feed ends', checked: true })).toBeInTheDocument();
+    expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { nappy_prompt: 'feed_end' });
+  });
+
   it('shows why a change was not saved', async () => {
     current = settings;
     updateBabySettings.mockRejectedValue(new Error('Network request failed'));

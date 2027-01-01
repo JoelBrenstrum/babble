@@ -8,7 +8,7 @@ import {
   type BabySettingsUpdate,
   type FamilySettings,
 } from '@babble/api';
-import { useAsyncAction } from '@babble/api/react';
+import { useQueuedAction } from '@babble/api/react';
 import {
   feedReminderChoice,
   feedReminderOptions,
@@ -29,7 +29,7 @@ import { MinutesTimeInput } from './minutes-time-input';
 function useSettingsPanel(client: BabbleClient, babyId: string) {
   const queryClient = useQueryClient();
   const settings = useQuery(babySettingsQuery(client, babyId)).data;
-  const { run, error } = useAsyncAction();
+  const { run, error } = useQueuedAction(`settings:${babyId}`);
   const save = (task: (queryClient: QueryClient) => Promise<void>) => run(() => task(queryClient));
   return { settings, error, save };
 }
