@@ -28,6 +28,7 @@ import { StatusMessage } from '#/components/ui/status';
 import { TrackerIcon } from '#/components/ui/tracker-icon';
 import { EventForm } from '#/features/events/event-form';
 import { useNapPrompt } from '#/features/nap-prompt';
+import { preloadRoute } from '#/lib/preload-route';
 import { defaultListFilter, trackerListQueries } from '#/features/track/list-queries';
 
 export const Route = createFileRoute('/_app/track/$type/new')({
@@ -65,7 +66,7 @@ function NewEntry() {
       defaultListFilter(eventType),
       clock.now(),
     );
-    void router.loadRouteChunk(router.routesByPath['/track/$type/']);
+    preloadRoute(router, '/_app/track/$type/');
     void queryClient.prefetchQuery(list);
     if (recent.enabled) void queryClient.prefetchQuery(recent);
   }, [opensList, babble.client, baby, eventType, queryClient, router]);
@@ -118,7 +119,7 @@ function StartSession({ type, onLogPast }: { type: SessionType; onLogPast: () =>
   const now = useNow(1000);
   const navigate = useNavigate();
   const router = useRouter();
-  useEffect(() => void router.loadRouteChunk(router.routesByPath['/sessions/$eventId']), [router]);
+  useEffect(() => preloadRoute(router, '/_app/sessions/$eventId'), [router]);
   const start = useStartSession(babble.client, baby.id);
   const runningEvents = useQuery(runningEventsQuery(babble.client, baby.id)).data ?? [];
   const running = runningEvents.find((event) => event.type === type);

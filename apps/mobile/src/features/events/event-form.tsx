@@ -79,7 +79,7 @@ export function EventForm({
     if (hasErrors(found)) return;
     setFailure(null);
     try {
-      await save.mutateAsync({ draft: target, id: event?.id ?? newId, previous: event });
+      await save.mutateAsync({ draft: target, id: event?.id ?? newId });
       onSaved?.(target);
       onDone();
     } catch (caught) {

@@ -74,7 +74,7 @@ export function EventForm({
     setErrors(found);
     if (hasErrors(found)) return;
     setRetryWithoutAmounts(skipAmounts);
-    const saved = await saving.run(() => save.mutateAsync({ draft: target, id: event?.id ?? newId, previous: event }));
+    const saved = await saving.run(() => save.mutateAsync({ draft: target, id: event?.id ?? newId }));
     if (!saved) return;
     onSaved?.(target);
     onDone();

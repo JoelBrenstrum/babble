@@ -1,6 +1,5 @@
 import {
   applySessionAction,
-  savedEvent,
   sessionNoun,
   stampAction,
   startedSession,
@@ -19,6 +18,7 @@ import { clock } from '../clock';
 import { toBabbleError } from '../errors';
 import {
   deleteEvent,
+  getEvent,
   restoreEvent,
   mergeSessions,
   reopenSession,
@@ -163,21 +163,16 @@ function withVariables<V, R, C>(mutation: UseMutationResult<R, Error, V, C>, pre
   return { ...mutation, mutate, mutateAsync };
 }
 
-interface SaveVariables {
-  draft: EventDraft;
-  id?: string;
-  previous?: BabyEvent;
-}
-
 export function useSaveEvent(client: BabbleClient, babyId: string) {
   const queryClient = useQueryClient();
   return useEventMutation(babyId, {
-    mutationFn: ({ draft, id }: SaveVariables) => saveEvent(client, babyId, draft, id),
-    onSuccess: async ({ draft, previous }, _, id) => {
+    mutationFn: ({ draft, id }: { draft: EventDraft; id?: string }) => saveEvent(client, babyId, draft, id),
+    onSuccess: async (_, _notify, id) => {
+      const saved = await getEvent(client, id).catch(() => null);
+      if (!saved) return;
       // A list request that left before the save would come back without the entry.
       await queryClient.cancelQueries({ queryKey: queryKeys.events(babyId) });
-      const savedAt = clock.now().toISOString();
-      patchEventQueries(queryClient, babyId, savedEvent(draft, { id, babyId, savedAt, previous }));
+      patchEventQueries(queryClient, babyId, saved);
     },
     waitForRefresh: false,
   });
