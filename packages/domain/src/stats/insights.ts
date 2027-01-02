@@ -1,4 +1,4 @@
-import { nightOf, summariseDay, type DaySummary } from '../events/day-summary';
+import { daysWithNappies, nightOf, summariseDay, type DaySummary } from '../events/day-summary';
 import { summariseSegments } from '../events/session-summary';
 import type { BabyEvent } from '../events/types';
 import { countChange, durationChange } from '../format/change';
@@ -292,8 +292,8 @@ export function weeklySummary(
     {
       label: 'Nappies a day',
       phrase: 'Nappies a day',
-      current: mean(thisWeek, (day) => day.nappies),
-      previous: mean(lastWeek, (day) => day.nappies),
+      current: mean(daysWithNappies(thisWeek), (day) => day.nappies),
+      previous: mean(daysWithNappies(lastWeek), (day) => day.nappies),
       kind: 'count',
     },
   ];

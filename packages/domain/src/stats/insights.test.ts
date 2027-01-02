@@ -176,6 +176,14 @@ describe('weeklySummary', () => {
     expect(result.takeaway).toBe('The longest night stretch is up 1h 00m on last week.');
   });
 
+  it('leaves days with no nappies logged out of nappies a day', () => {
+    const week = [summary({}), summary({ nappies: 0 })];
+    const row = (lastWeek: DaySummary[]) =>
+      weeklySummary(week, lastWeek, [], [], keys)!.rows.find((item) => item.label === 'Nappies a day');
+    expect(row([summary({ nappies: 6 }), summary({ nappies: 0 })])).toMatchObject({ value: '7', change: '+1' });
+    expect(row([summary({ nappies: 0 })])).toMatchObject({ value: '7', change: null });
+  });
+
   it('explains that comparisons need two weeks', () => {
     const result = weeklySummary([summary({})], [], [], [], keys)!;
     expect(result.rows.every((row) => row.change === null)).toBe(true);

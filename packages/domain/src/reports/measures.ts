@@ -42,6 +42,7 @@ export interface Measure {
   interval: boolean;
   perDay: boolean;
   distribution: boolean;
+  skipUnloggedDays?: boolean;
   tone: string;
   types: readonly EventType[];
   splits: readonly SplitKey[];
@@ -382,6 +383,7 @@ export const MEASURES: readonly Measure[] = [
   }),
   define({
     id: 'nappies.count',
+    skipUnloggedDays: true,
     label: 'Nappies',
     group: 'nappies',
     unit: 'count',
@@ -392,6 +394,7 @@ export const MEASURES: readonly Measure[] = [
   }),
   define({
     id: 'nappies.wet',
+    skipUnloggedDays: true,
     label: 'Wet nappies',
     group: 'nappies',
     unit: 'count',
@@ -405,6 +408,7 @@ export const MEASURES: readonly Measure[] = [
   }),
   define({
     id: 'nappies.dirty',
+    skipUnloggedDays: true,
     label: 'Dirty nappies',
     group: 'nappies',
     unit: 'count',
@@ -418,6 +422,7 @@ export const MEASURES: readonly Measure[] = [
   }),
   define({
     id: 'nappies.rash',
+    skipUnloggedDays: true,
     label: 'Nappies with a rash',
     group: 'nappies',
     unit: 'count',

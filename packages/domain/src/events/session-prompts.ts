@@ -23,6 +23,11 @@ export const NAPPY_PROMPT_OPTIONS: { value: NappyPromptTiming; label: string }[]
   ['feed_start', 'first_side', 'feed_end', 'off'] as const
 ).map((value) => ({ value, label: NAPPY_PROMPT_LABELS[value] }));
 
+export const ASLEEP_PROMPT_OPTIONS: { value: 'ask' | 'off'; label: string }[] = [
+  { value: 'ask', label: 'When a feed ends' },
+  { value: 'off', label: "Don't ask" },
+];
+
 const isOpenNap = (event: BabyEvent) => event.type === 'sleep' && event.endedAt === null;
 const isOpenFeed = (event: BabyEvent) => event.type === 'breast_feed' && event.endedAt === null;
 
@@ -96,6 +101,7 @@ interface PromptContext {
   running: readonly BabyEvent[];
   latest: readonly BabyEvent[];
   nappyTiming: NappyPromptTiming;
+  askAsleep: boolean;
   at: string;
 }
 
@@ -105,7 +111,8 @@ export type SessionPromptRequest =
   | (PromptContext & { kind: 'end'; event: BabyEvent });
 
 export function promptsForSessionEvent(request: SessionPromptRequest): NapPrompt[] {
-  const { running, latest, nappyTiming, at } = request;
+  const { running, latest, nappyTiming, askAsleep, at } = request;
+  const asleepPrompt = () => (askAsleep ? napPromptOnFeedEnd(running, at) : null);
   const prompts: (NapPrompt | null)[] = [];
   switch (request.kind) {
     case 'start':
@@ -115,7 +122,7 @@ export function promptsForSessionEvent(request: SessionPromptRequest): NapPrompt
         prompts.push(feedPromptOnNapStart(running, at));
       } else if (request.event.type === 'bottle') {
         prompts.push(
-          napPromptOnFeedStart(running, at) ?? napPromptOnFeedEnd(running, at),
+          napPromptOnFeedStart(running, at) ?? asleepPrompt(),
           nappyPromptAfterBottle(nappyTiming, latest, at),
         );
       }
@@ -127,7 +134,7 @@ export function promptsForSessionEvent(request: SessionPromptRequest): NapPrompt
       break;
     case 'end':
       if (request.event.type === 'breast_feed') {
-        prompts.push(napPromptOnFeedEnd(running, at), nappyPromptOnFeedFinish(nappyTiming, request.event, latest, at));
+        prompts.push(asleepPrompt(), nappyPromptOnFeedFinish(nappyTiming, request.event, latest, at));
       }
       break;
   }

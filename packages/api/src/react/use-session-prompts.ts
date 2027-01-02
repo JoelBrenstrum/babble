@@ -9,7 +9,10 @@ import { trackingSettingsFrom } from './tracking-settings';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-export type SessionPromptInput = DistributiveOmit<SessionPromptRequest, 'running' | 'latest' | 'nappyTiming' | 'at'> & {
+export type SessionPromptInput = DistributiveOmit<
+  SessionPromptRequest,
+  'running' | 'latest' | 'nappyTiming' | 'askAsleep' | 'at'
+> & {
   at?: string;
 };
 
@@ -18,12 +21,14 @@ export function useSessionPrompts(_client: BabbleClient, babyId: string): (input
   return useCallback(
     (input) => {
       const settings = queryClient.getQueryData<BabySettings>(queryKeys.babySettings(babyId));
+      const { nappyPrompt, askAsleep } = trackingSettingsFrom(settings);
       return promptsForSessionEvent({
         ...input,
         at: input.at ?? clock.now().toISOString(),
         running: queryClient.getQueryData<BabyEvent[]>(queryKeys.runningEvents(babyId)) ?? [],
         latest: queryClient.getQueryData<BabyEvent[]>(queryKeys.latestEvents(babyId)) ?? [],
-        nappyTiming: trackingSettingsFrom(settings).nappyPrompt,
+        nappyTiming: nappyPrompt,
+        askAsleep,
       } as SessionPromptRequest);
     },
     [queryClient, babyId],

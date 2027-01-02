@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { sampleBaby } from '../fixtures';
+import type { BabyEvent } from '@babble/domain';
+import { sampleBaby, sampleRunningFeed } from '../fixtures';
 import { queryKeys } from '../queries';
 import { fakeClient } from '../test-utils';
 import {
@@ -11,11 +12,12 @@ import {
   useDayRhythm,
   useRollingComparison,
   useTimelineModel,
+  useUsualBreastTime,
   type TimelinePlaceholder,
 } from './use-timeline';
 
 const { fetchEvents, fetchSettings } = vi.hoisted(() => ({
-  fetchEvents: vi.fn(async () => []),
+  fetchEvents: vi.fn(async (): Promise<BabyEvent[]> => []),
   fetchSettings: vi.fn(async (): Promise<object | null> => null),
 }));
 vi.mock('../families', async (importOriginal) => ({
@@ -149,6 +151,49 @@ describe('useDayRhythm', () => {
     await waitFor(() => expect(result.current).not.toBeNull());
     expect(fetchEvents).toHaveBeenCalledTimes(1);
     expect(result.current).toEqual({ feedSpacing: null, wakeWindows: null, night: null, nightFeedGapMs: null });
+  });
+});
+
+describe('useUsualBreastTime', () => {
+  const props = (client: ReturnType<typeof setup>['client'], now: string, enabled: boolean) => ({
+    client,
+    babyId: sampleBaby.id,
+    baby: sampleBaby,
+    todayKey: '2026-10-12',
+    now: new Date(now),
+    enabled,
+  });
+
+  it('fetches nothing while locked', () => {
+    const { client, wrapper } = setup();
+    fetchEvents.mockClear();
+    const { result } = renderHook(() => useUsualBreastTime(props(client, '2026-10-12T03:00:00Z', false)), { wrapper });
+    expect(result.current).toBeNull();
+    expect(fetchEvents).not.toHaveBeenCalled();
+  });
+
+  it('recounts as the clock moves on without fetching the past week again', async () => {
+    const { client, wrapper } = setup();
+    fetchEvents.mockClear();
+    fetchEvents.mockResolvedValueOnce(
+      ['2026-10-09', '2026-10-10', '2026-10-11'].map((day) => {
+        const span = { startedAt: `${day}T02:50:00Z`, endedAt: `${day}T03:10:00Z` };
+        return {
+          ...sampleRunningFeed(new Date(span.endedAt)),
+          id: day,
+          ...span,
+          segments: [{ side: 'left', ...span }],
+        } as BabyEvent;
+      }),
+    );
+    const { result, rerender } = renderHook(({ now }) => useUsualBreastTime(props(client, now, true)), {
+      wrapper,
+      initialProps: { now: '2026-10-12T03:00:00Z' },
+    });
+    await waitFor(() => expect(result.current).toEqual({ ms: 10 * 60_000, days: 3 }));
+    rerender({ now: '2026-10-12T03:05:00Z' });
+    expect(result.current).toEqual({ ms: 15 * 60_000, days: 3 });
+    expect(fetchEvents).toHaveBeenCalledTimes(1);
   });
 });
 

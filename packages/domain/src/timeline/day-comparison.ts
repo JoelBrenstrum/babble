@@ -1,4 +1,5 @@
 import { summariseDay, summaryOptions, type DaySummary, type SummarySettings } from '../events/day-summary';
+import { mapSegments } from '../events/segments';
 import type { BabyEvent } from '../events/types';
 import { formatDurationShort } from '../format/duration';
 import { countChange, durationChange } from '../format/change';
@@ -8,7 +9,7 @@ import { bucketByDay, dayLayout, type DayLayout } from './day-layout';
 import { fractionOf, type TimeWindow } from '../time/windows';
 import type { TimelineBaby } from './timeline-model';
 
-export type ComparisonKey = 'sleep' | 'naps' | 'longest' | 'feeds' | 'nappies';
+export type ComparisonKey = 'sleep' | 'naps' | 'longest' | 'feeds' | 'breast' | 'nappies';
 
 export interface ComparisonRow {
   key: ComparisonKey;
@@ -43,11 +44,16 @@ export function comparisonToggleLabel(dayKey: string, todayKey: string): string 
 }
 
 export function comparisonCutoff(dayKey: string, todayKey: string, baby: TimelineBaby, now: Date): Date | null {
-  if (dayKey !== todayKey) return null;
-  const window = previousDayWindow(dayKey, baby);
-  const sameTime = Date.parse(shiftLocalDays(now.toISOString(), -1, baby.timezone));
+  return dayKey === todayKey ? sameTimeDaysAgo(1, todayKey, baby, now) : null;
+}
+
+export function sameTimeDaysAgo(days: number, todayKey: string, baby: TimelineBaby, now: Date): Date {
+  const window = dayWindow(shiftDay(todayKey, -days), baby.timezone, baby.day_start_minutes);
+  const sameTime = Date.parse(shiftLocalDays(now.toISOString(), -days, baby.timezone));
   return new Date(Math.min(Math.max(sameTime, window.start.getTime()), window.end.getTime()));
 }
+
+export const breastMs = (day: DaySummary) => day.leftMs + day.rightMs;
 
 const METRICS: { key: ComparisonKey; label: string; kind: 'duration' | 'count'; pick: (day: DaySummary) => number }[] =
   [
@@ -55,11 +61,13 @@ const METRICS: { key: ComparisonKey; label: string; kind: 'duration' | 'count'; 
     { key: 'naps', label: 'Naps', kind: 'count', pick: (day) => day.naps },
     { key: 'longest', label: 'Longest sleep', kind: 'duration', pick: (day) => day.longestSleepMs },
     { key: 'feeds', label: 'Feeds', kind: 'count', pick: (day) => day.feeds },
+    { key: 'breast', label: 'Breast time', kind: 'duration', pick: breastMs },
     { key: 'nappies', label: 'Nappies', kind: 'count', pick: (day) => day.nappies },
   ];
 
 export function comparisonRows(current: DaySummary, previous: DaySummary): ComparisonRow[] {
-  return METRICS.map((metric) => {
+  const breastfed = breastMs(current) > 0 || breastMs(previous) > 0;
+  return METRICS.filter((metric) => metric.key !== 'breast' || breastfed).map((metric) => {
     const now = metric.pick(current);
     const before = metric.pick(previous);
     const format = (value: number) => (metric.kind === 'duration' ? formatDurationShort(value) : String(value));
@@ -73,6 +81,19 @@ export function comparisonRows(current: DaySummary, previous: DaySummary): Compa
       trend: change === 'Same' ? 'same' : now > before ? 'up' : 'down',
     };
   });
+}
+
+export function breastFeedUntil(event: BabyEvent, cutoff: Date): BabyEvent {
+  if (event.type !== 'breast_feed') return event;
+  return mapSegments(event, (segments) =>
+    segments
+      .filter((segment) => Date.parse(segment.startedAt) < cutoff.getTime())
+      .map((segment) =>
+        segment.endedAt && Date.parse(segment.endedAt) > cutoff.getTime()
+          ? { ...segment, endedAt: cutoff.toISOString() }
+          : segment,
+      ),
+  );
 }
 
 export function dayComparison(input: {
@@ -91,7 +112,7 @@ export function dayComparison(input: {
   const dayEvents = bucketByDay(events, [previousKey], baby.timezone, baby.day_start_minutes, now)[0]?.events ?? [];
   const until = cutoff ?? end;
   const summary = summariseDay(
-    dayEvents,
+    cutoff ? dayEvents.map((event) => breastFeedUntil(event, cutoff)) : dayEvents,
     { start, end: until },
     summaryOptions(settings, baby, previousKey, until < now ? until : now),
   );
@@ -126,7 +147,11 @@ export function rollingComparison(input: {
   const { window: currentWindow, current, events, settings, baby } = input;
   const window = previous24hWindow(currentWindow);
   const previousKey = dayKeyFor(window.end.toISOString(), baby.timezone, baby.day_start_minutes);
-  const summary = summariseDay(events, window, summaryOptions(settings, baby, previousKey, window.end));
+  const summary = summariseDay(
+    events.map((event) => breastFeedUntil(event, window.end)),
+    window,
+    summaryOptions(settings, baby, previousKey, window.end),
+  );
   return {
     previousKey,
     previousLabel: PREVIOUS_24H_LABEL,

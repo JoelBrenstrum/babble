@@ -27,6 +27,7 @@ import {
   useTimelineMarkers,
   useTimelineModel,
   useUnits,
+  useUsualBreastTime,
 } from '@babble/api/react';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -135,6 +136,14 @@ function TimelinePage() {
     now,
     enabled: view === 'day' && !insightsLocked,
   });
+  const usualBreast = useUsualBreastTime({
+    client: babble.client,
+    babyId: baby.id,
+    baby,
+    todayKey: range.todayKey,
+    now,
+    enabled: showsToday && !insightsLocked,
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -239,6 +248,7 @@ function TimelinePage() {
           predicted={predicted}
           planned={planned}
           rhythm={rhythm && model.view === 'day' ? dayRhythmCards(rhythm, showsToday) : []}
+          usualBreast={usualBreast}
           currentLabel={model.view === 'day' ? range.rangeLabel : 'Last 24h'}
           comparison={comparing ? ((model.view === 'day' ? comparison : rolling) ?? 'loading') : null}
           plusBadge={plus}

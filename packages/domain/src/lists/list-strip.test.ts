@@ -179,6 +179,16 @@ describe('listStrip', () => {
     ]);
   });
 
+  it('averages nappies over the days that have any', () => {
+    const events = [
+      nappy('2026-10-04T09:00:00Z', true, true),
+      nappy('2026-10-04T12:00:00Z', true, false),
+      nappy('2026-10-07T09:00:00Z', true, false),
+      nappy('2026-10-07T12:00:00Z', true, false),
+    ];
+    expect(listStrip('nappy', events, context).slice(1)).toMatchObject([{ note: 'avg 2' }, { note: 'avg 0.5' }]);
+  });
+
   it('summarises pumping by side', () => {
     const events = [
       makeEvent('pump', {

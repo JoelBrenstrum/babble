@@ -5,6 +5,7 @@ import { formatVolume } from '../format/units';
 import { MINUTE_MS } from '../time/constants';
 import { formatTimeOfDay, parseDayKey } from '../time/local-time';
 import { mean } from '../stats/maths';
+import type { UsualBreastTime } from './usual-breast-time';
 
 export type TotalKey = 'sleep' | 'feeds' | 'solids' | 'nappies' | 'pump';
 
@@ -15,9 +16,20 @@ export interface TotalCard {
   label: string;
   value: string;
   details: { label: string; value: string }[];
+  note?: string;
 }
 
-export function dayTotalCards(summary: DaySummary, units: Units, timeZone: string): TotalCard[] {
+function breastTimeNote(summary: DaySummary, usual: UsualBreastTime): string {
+  const soFar = formatDurationShort(summary.leftMs + summary.rightMs);
+  return `${soFar} on the breast so far. Usually about ${formatDurationShort(usual.ms)} by now (${usual.days}-day average).`;
+}
+
+export function dayTotalCards(
+  summary: DaySummary,
+  units: Units,
+  timeZone: string,
+  usualBreast: UsualBreastTime | null = null,
+): TotalCard[] {
   const cards: TotalCard[] = [
     {
       key: 'sleep',
@@ -42,6 +54,7 @@ export function dayTotalCards(summary: DaySummary, units: Units, timeZone: strin
           value: summary.bottles ? `${summary.bottles} · ${formatVolume(summary.bottleMl, units)}` : '—',
         },
       ],
+      ...(usualBreast && { note: breastTimeNote(summary, usualBreast) }),
     },
     {
       key: 'nappies',

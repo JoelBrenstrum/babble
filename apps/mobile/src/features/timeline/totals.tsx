@@ -103,6 +103,7 @@ function TotalCardView({ card }: { card: TotalCard }) {
           </View>
         ))}
       </View>
+      {card.note && <Text className="font-sans text-caption text-ink-2">{card.note}</Text>}
     </Card>
   );
 }

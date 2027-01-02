@@ -177,6 +177,55 @@ describe('comparisonRows', () => {
   });
 });
 
+describe('breast time', () => {
+  const feed = (id: string, left: [string, string], right: [string, string | null]) =>
+    makeEvent('breast_feed', {
+      id,
+      startedAt: left[0],
+      endedAt: right[1],
+      segments: [
+        { side: 'left', startedAt: left[0], endedAt: left[1] },
+        { side: 'right', startedAt: right[0], endedAt: right[1] },
+      ],
+    });
+  const events = [
+    feed('early', ['2026-10-06T20:00:00Z', '2026-10-06T20:10:00Z'], ['2026-10-06T20:15:00Z', '2026-10-06T20:20:00Z']),
+    feed('across', ['2026-10-07T02:45:00Z', '2026-10-07T02:55:00Z'], ['2026-10-07T02:55:00Z', '2026-10-07T03:10:00Z']),
+    feed('paused', ['2026-10-07T02:58:00Z', '2026-10-07T02:59:00Z'], ['2026-10-07T03:05:00Z', '2026-10-07T03:09:00Z']),
+    feed('late', ['2026-10-07T05:00:00Z', '2026-10-07T05:10:00Z'], ['2026-10-07T05:10:00Z', '2026-10-07T05:20:00Z']),
+  ];
+  const running = feed('running', ['2026-10-08T02:30:00Z', '2026-10-08T02:40:00Z'], ['2026-10-08T02:50:00Z', null]);
+  const breastRow = (todayKey: string, at: Date) =>
+    dayComparison({
+      dayKey: '2026-10-08',
+      todayKey,
+      current: summaryOf([running], '2026-10-08', at),
+      events,
+      settings,
+      baby,
+      now: at,
+    }).rows.find((row) => row.key === 'breast');
+
+  it('counts only time at the breast before the cutoff, leaving out pauses', () => {
+    expect(breastRow('2026-10-08', now)).toMatchObject({
+      label: 'Breast time',
+      value: '20m',
+      previous: '31m',
+      change: '−11m',
+      trend: 'down',
+    });
+  });
+
+  it('counts whole feeds for a finished day', () => {
+    expect(breastRow('2026-10-09', new Date('2026-10-09T03:00:00Z'))?.previous).toBe('1h 05m');
+  });
+
+  it('is left out when neither day has a breastfeed', () => {
+    const summary = summaryOf(today, '2026-10-08', now);
+    expect(comparisonRows(summary, summary).map((row) => row.key)).not.toContain('breast');
+  });
+});
+
 describe('previous24hWindow', () => {
   it('is the 24 hours just before the window', () => {
     const window = { start: new Date('2026-10-07T03:00:00Z'), end: new Date('2026-10-08T03:00:00Z') };
@@ -224,6 +273,13 @@ describe('rollingComparison', () => {
       change: '+30m',
       trend: 'up',
     });
+  });
+
+  it('counts only the breast time inside the earlier window', () => {
+    const at = { startedAt: '2026-10-07T02:50:00Z', endedAt: '2026-10-07T03:10:00Z' };
+    const feed = makeEvent('breast_feed', { id: 'across-feed', ...at, segments: [{ side: 'left', ...at }] });
+    const { rows } = rollingComparison({ window, current, events: [feed], settings, baby });
+    expect(rows.find((row) => row.key === 'breast')?.previous).toBe('10m');
   });
 
   it('lays out only what falls in the earlier window', () => {

@@ -36,4 +36,11 @@ describe('useSessionPrompts', () => {
     const prompts = promptsFor({ kind: 'end', event: feed, at: NOW.toISOString() });
     expect(prompts.map((prompt) => prompt.kind)).toEqual(['start-nap', 'nappy']);
   });
+
+  it('leaves out the asleep question when it is turned off', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(queryKeys.babySettings(sampleBaby.id), { asleep_prompt_enabled: false } as BabySettings);
+    const { promptsFor } = render(queryClient);
+    expect(promptsFor({ kind: 'end', event: feed, at: NOW.toISOString() })).toEqual([]);
+  });
 });

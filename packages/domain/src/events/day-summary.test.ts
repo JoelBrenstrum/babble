@@ -152,6 +152,16 @@ describe('summariseWeek', () => {
     expect(week).toEqual({ days: 2, averageSleepMs: 15, longestSleepMs: 5, feedsPerDay: 8.5, nappiesPerDay: 6.5 });
   });
 
+  it('leaves days with no nappies logged out of the nappy average only', () => {
+    const base = summariseDay([], { start: new Date(0), end: new Date(1) });
+    const week = summariseWeek([
+      { ...base, feeds: 8, nappies: 6 },
+      { ...base, feeds: 4, nappies: 0 },
+    ]);
+    expect(week).toMatchObject({ days: 2, feedsPerDay: 6, nappiesPerDay: 6 });
+    expect(summariseWeek([base]).nappiesPerDay).toBe(0);
+  });
+
   it('handles an empty week', () => {
     expect(summariseWeek([]).averageSleepMs).toBe(0);
   });

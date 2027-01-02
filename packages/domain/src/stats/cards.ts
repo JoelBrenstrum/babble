@@ -1,4 +1,4 @@
-import type { DaySummary } from '../events/day-summary';
+import { daysWithNappies, type DaySummary } from '../events/day-summary';
 import { summariseSegments } from '../events/session-summary';
 import type { BabyEvent, EventOfType, PooColour } from '../events/types';
 import { formatDurationShort, formatPerDay } from '../format/duration';
@@ -82,6 +82,8 @@ export function buildCards({
 }: CardInput): StatsCard[] {
   const daily = (label: string) => (single ? label : `${label} per day`);
   const average = (pick: (day: DaySummary) => number) => mean(counted, pick) ?? 0;
+  const nappyDays = daysWithNappies(counted);
+  const nappyAverage = (pick: (day: DaySummary) => number) => mean(nappyDays, pick) ?? 0;
   const span = (event: BabyEvent) => ({
     start: ms(event.startedAt),
     end: event.endedAt ? ms(event.endedAt) : now.getTime(),
@@ -177,8 +179,8 @@ export function buildCards({
       key: 'nappies',
       title: 'Nappies',
       figures: [
-        { label: daily('Wet'), value: formatPerDay(average((day) => day.wet)) },
-        { label: daily('Dirty'), value: formatPerDay(average((day) => day.dirty)) },
+        { label: daily('Wet'), value: formatPerDay(nappyAverage((day) => day.wet)) },
+        { label: daily('Dirty'), value: formatPerDay(nappyAverage((day) => day.dirty)) },
       ],
       chart: buildChart(
         '',
@@ -186,6 +188,11 @@ export function buildCards({
         bars((day) => [day.wet - day.both, day.both, day.dirty - day.both]),
       ),
       colours,
+      ...(nappyDays.length > 0 && nappyDays.length < counted.length
+        ? {
+            note: `Averaged over the ${nappyDays.length === 1 ? '1 day' : `${nappyDays.length} days`} with nappies logged.`,
+          }
+        : {}),
     },
   ];
 
