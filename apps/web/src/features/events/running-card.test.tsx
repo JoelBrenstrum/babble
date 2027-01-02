@@ -2,9 +2,10 @@ import { queryKeys, type BabbleClient, type BabySettings } from '@babble/api';
 import { NotifyProvider } from '@babble/api/react';
 import { sampleBaby, sampleFamily, sampleRunningFeed, sampleRunningSleep } from '@babble/api/fixtures';
 import type { BabyEvent } from '@babble/domain';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider, useToast } from '#/components/ui/toast';
 import { FixtureRouter } from '#/fixtures/router';
@@ -51,6 +52,16 @@ function ToastBridge({ children }: { children: React.ReactNode }) {
   );
 }
 
+function RunningCards({ event, ...props }: ComponentProps<typeof RunningCard>) {
+  const { data } = useQuery({
+    queryKey: queryKeys.runningEvents(event.babyId),
+    queryFn: () => [event],
+    initialData: [event],
+    enabled: false,
+  });
+  return data.map((running) => <RunningCard key={running.id} event={running} {...props} />);
+}
+
 function renderCard(
   startedSecondsAgo: number,
   sample: (now: Date) => BabyEvent = sampleRunningFeed,
@@ -75,7 +86,7 @@ function renderCard(
         <ToastBridge>
           <FixtureRouter>
             <NapPromptProvider client={client} babyId={event.babyId} babyName="Ada" timeZone={sampleBaby.timezone}>
-              <RunningCard
+              <RunningCards
                 event={event}
                 client={client}
                 timeZone={sampleBaby.timezone}
@@ -239,6 +250,8 @@ describe('RunningCard collapsed', () => {
     const toggle = await screen.findByRole('button', { name: /^Feeding · paused/ });
     await userEvent.click(within(toggle.parentElement!).getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith('resume_session', expect.anything()));
+    await waitFor(() => expect(toggle).toHaveTextContent(/^Feeding · (Left|Right)/));
+    expect(within(toggle.parentElement!).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
   it('lets a viewer open the card but not use its controls', async () => {

@@ -142,7 +142,7 @@ export function RunningCardFrame({
   );
 
   return (
-    <View className={`gap-3 rounded-card ${open ? 'p-5' : 'py-2.5 pl-4 pr-3'} ${className}`}>
+    <View className={`rounded-card ${open ? 'gap-3 p-5' : 'py-2.5 pl-4 pr-3'} ${className}`}>
       <View className="flex-row items-center gap-2">
         {compact ? (
           <Pressable
@@ -230,7 +230,9 @@ export function RunningCardFrame({
           </>
         )}
       </View>
-      {open && children}
+      <View className="gap-3" style={{ display: open ? 'flex' : 'none' }}>
+        {children}
+      </View>
     </View>
   );
 }
