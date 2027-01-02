@@ -90,7 +90,7 @@ function ChairLive() {
   const now = useNow(1000);
   const online = useOnline();
   const units = useUnits(client, baby.id);
-  const { mergeGapMs, nappyPrompt } = useTrackingSettings(client, baby.id);
+  const { mergeGapMs, nappyPrompt, askAsleep } = useTrackingSettings(client, baby.id);
   const running = useQuery({ ...runningEventsQuery(client, baby.id), refetchInterval: CHAIR_POLL_MS }).data ?? [];
   const latest = useQuery({ ...latestEventsQuery(client, baby.id), refetchInterval: CHAIR_POLL_MS }).data ?? [];
   const settings = useQuery(babySettingsQuery(client, baby.id)).data;
@@ -150,6 +150,7 @@ function ChairLive() {
         running,
         latest,
         nappyTiming: nappyPrompt,
+        askAsleep,
         at,
       })) {
         if (prompt.kind !== 'nappy') showNapPrompt(prompt);

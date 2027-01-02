@@ -20,6 +20,7 @@ const mockSettings: BabySettings = {
   bedtime_plan_hidden_until: null,
   wind_down_minutes: 20,
   nappy_prompt: 'feed_start',
+  asleep_prompt_enabled: true,
   updated_at: '2026-10-01T00:00:00Z',
 };
 
@@ -82,5 +83,19 @@ describe('BabyTrackingSettings', () => {
       }),
     );
     expect(await screen.findByRole('radio', { name: 'Hide', checked: true })).toBeTruthy();
+  });
+
+  it('can stop asking whether the baby is asleep', async () => {
+    mockUpdateBabySettings.mockResolvedValue({ ...mockSettings, asleep_prompt_enabled: false });
+    await render(wrap(<BabyTrackingSettings client={fixtureClient} babyId={sampleBaby.id} disabled={false} />));
+    expect(await screen.findByText("Ask if they're asleep")).toBeTruthy();
+    await fireEvent.press(screen.getAllByText("Don't ask").at(-1)!);
+    await waitFor(() =>
+      expect(mockUpdateBabySettings).toHaveBeenCalledWith(fixtureClient, sampleBaby.id, {
+        asleep_prompt_enabled: false,
+      }),
+    );
+    expect(await screen.findByRole('checkbox', { name: 'When a feed ends', checked: false })).toBeTruthy();
+    expect(screen.getAllByRole('checkbox', { name: "Don't ask" }).at(-1)).toBeChecked();
   });
 });

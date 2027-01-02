@@ -18,6 +18,7 @@ const settings: BabySettings = {
   bedtime_plan_hidden_until: null,
   wind_down_minutes: 20,
   nappy_prompt: 'feed_start',
+  asleep_prompt_enabled: true,
   updated_at: '2026-10-01T00:00:00Z',
 };
 

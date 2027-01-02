@@ -10,6 +10,8 @@ import {
   rollingComparison,
   timelineModel,
   timelineRange,
+  usualBreastTime,
+  usualBreastTimeWindow,
   type BabyEvent,
   type DayComparison,
   type DayRhythm,
@@ -21,6 +23,7 @@ import {
   type TimelineModel,
   type TimelineRange,
   type TimelineView,
+  type UsualBreastTime,
 } from '@babble/domain';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import type { BabbleClient } from '../client';
@@ -91,6 +94,23 @@ export function useDayComparison(input: {
   });
   if (!enabled || !current || !events.data) return null;
   return dayComparison({ dayKey, todayKey, current, events: events.data, settings, baby, now });
+}
+
+export function useUsualBreastTime(input: {
+  client: BabbleClient;
+  babyId: string;
+  baby: TimelineBaby;
+  todayKey: string;
+  now: Date;
+  enabled: boolean;
+}): UsualBreastTime | null {
+  const { client, babyId, baby, todayKey, now, enabled } = input;
+  const window = usualBreastTimeWindow(todayKey, baby);
+  const events = useQuery({
+    ...eventsBetweenQuery(client, babyId, window.start.toISOString(), window.end.toISOString()),
+    enabled,
+  });
+  return enabled && events.data ? usualBreastTime({ events: events.data, todayKey, baby, now }) : null;
 }
 
 export function useDayRhythm(input: {

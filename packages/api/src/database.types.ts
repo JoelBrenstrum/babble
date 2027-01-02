@@ -49,6 +49,7 @@ export type Database = {
       };
       baby_settings: {
         Row: {
+          asleep_prompt_enabled: boolean;
           baby_id: string;
           bedtime_plan_enabled: boolean;
           bedtime_plan_hidden_until: string | null;
@@ -62,6 +63,7 @@ export type Database = {
           wind_down_minutes: number;
         };
         Insert: {
+          asleep_prompt_enabled?: boolean;
           baby_id: string;
           bedtime_plan_enabled?: boolean;
           bedtime_plan_hidden_until?: string | null;
@@ -75,6 +77,7 @@ export type Database = {
           wind_down_minutes?: number;
         };
         Update: {
+          asleep_prompt_enabled?: boolean;
           baby_id?: string;
           bedtime_plan_enabled?: boolean;
           bedtime_plan_hidden_until?: string | null;

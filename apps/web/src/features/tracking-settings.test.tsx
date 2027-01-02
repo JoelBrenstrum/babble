@@ -21,6 +21,7 @@ const settings: BabySettings = {
   bedtime_plan_hidden_until: null,
   wind_down_minutes: 20,
   nappy_prompt: 'feed_start',
+  asleep_prompt_enabled: true,
   updated_at: '2026-10-01T00:00:00Z',
 };
 
@@ -84,6 +85,23 @@ describe('BabyTrackingSettings', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'After the first side' }));
     expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { nappy_prompt: 'first_side' });
     expect(await screen.findByRole('checkbox', { name: 'After the first side', checked: true })).toBeInTheDocument();
+  });
+});
+
+describe('BabyTrackingSettings asleep question', () => {
+  it('can be turned off', async () => {
+    current = { ...settings, nappy_prompt: 'feed_start' };
+    updateBabySettings.mockResolvedValue({ ...settings, asleep_prompt_enabled: false });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BabyTrackingSettings client={fixtureClient} babyId={sampleBaby.id} disabled={false} />
+      </QueryClientProvider>,
+    );
+    const group = within(await screen.findByRole('group', { name: "Ask if they're asleep" }));
+    expect(group.getByRole('checkbox', { name: 'When a feed ends', checked: true })).toBeInTheDocument();
+    await userEvent.click(group.getByRole('checkbox', { name: "Don't ask" }));
+    expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { asleep_prompt_enabled: false });
+    expect(await group.findByRole('checkbox', { name: "Don't ask", checked: true })).toBeInTheDocument();
   });
 });
 

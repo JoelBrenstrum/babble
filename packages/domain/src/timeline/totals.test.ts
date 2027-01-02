@@ -71,6 +71,23 @@ describe('dayTotalCards', () => {
   });
 });
 
+describe('usual breast time', () => {
+  const feedsCard = (usual?: { ms: number; days: number }) =>
+    dayTotalCards({ ...empty, leftMs: 25 * 60_000, rightMs: 20 * 60_000 }, 'metric', 'Pacific/Auckland', usual).find(
+      (card) => card.key === 'feeds',
+    );
+
+  it('sets breast time so far against the usual on the feeds card', () => {
+    expect(feedsCard({ ms: 70 * 60_000, days: 6 })?.note).toBe(
+      '45m on the breast so far. Usually about 1h 10m by now (6-day average).',
+    );
+  });
+
+  it('has no note without a usual figure', () => {
+    expect(feedsCard()).not.toHaveProperty('note');
+  });
+});
+
 describe('week summaries', () => {
   it('shows dashes for a week with no days yet', () => {
     expect(weekSummaryStrip(summariseWeek([])).map((item) => item.value)).toEqual(['—', '—', '—']);

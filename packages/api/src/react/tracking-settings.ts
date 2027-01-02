@@ -7,6 +7,7 @@ export interface TrackingSettings {
   mergeGapMs: number;
   autoEndPausedMinutes: number;
   nappyPrompt: NappyPromptTiming;
+  askAsleep: boolean;
 }
 
 export function trackingSettingsFrom(settings: BabySettings | undefined): TrackingSettings {
@@ -16,5 +17,6 @@ export function trackingSettingsFrom(settings: BabySettings | undefined): Tracki
     mergeGapMs: downtime_merge_threshold_sec * 1000,
     autoEndPausedMinutes: auto_end_paused_session_min,
     nappyPrompt: settings?.nappy_prompt ?? 'feed_start',
+    askAsleep: settings?.asleep_prompt_enabled ?? true,
   };
 }

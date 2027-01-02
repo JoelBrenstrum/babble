@@ -10,6 +10,7 @@ import {
 } from '@babble/api';
 import { useAsyncAction } from '@babble/api/react';
 import {
+  ASLEEP_PROMPT_OPTIONS,
   feedReminderChoice,
   feedReminderOptions,
   feedReminderPatch,
@@ -116,6 +117,18 @@ export function BabyTrackingSettings({
         />
         <p className="text-meta text-ink-2">
           When to ask about a nappy change during a breastfeed. Bottles ask after saving.
+        </p>
+      </div>
+      <div className="flex flex-col gap-1">
+        <SingleChips<'ask' | 'off'>
+          label="Ask if they're asleep"
+          options={ASLEEP_PROMPT_OPTIONS}
+          value={settings.asleep_prompt_enabled ? 'ask' : 'off'}
+          allowNone={false}
+          onChange={(choice) => save({ asleep_prompt_enabled: choice === 'ask' })}
+        />
+        <p className="text-meta text-ink-2">
+          Offers to start a nap after a breastfeed or bottle, unless one is already running.
         </p>
       </div>
       <div className="flex flex-col gap-2">

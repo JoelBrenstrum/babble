@@ -8,6 +8,7 @@ import { summariseSegments } from './session-summary';
 import { asleepIntervals, asleepWithin } from './sleep-stretches';
 import { tracksIdle, type BabyEvent } from './types';
 import { compareIso } from '../time/instants';
+import { mean } from '../stats/maths';
 
 export interface DayNight extends ZonedNightSettings {
   dayKey: string;
@@ -186,6 +187,8 @@ export interface WeekSummary {
   nappiesPerDay: number;
 }
 
+export const daysWithNappies = (days: readonly DaySummary[]): DaySummary[] => days.filter((day) => day.nappies > 0);
+
 export function summariseWeek(days: readonly DaySummary[]): WeekSummary {
   const count = days.length;
   const sum = (pick: (day: DaySummary) => number) => days.reduce((total, day) => total + pick(day), 0);
@@ -194,6 +197,6 @@ export function summariseWeek(days: readonly DaySummary[]): WeekSummary {
     averageSleepMs: count ? sum((day) => day.sleepMs) / count : 0,
     longestSleepMs: days.reduce((longest, day) => Math.max(longest, day.longestSleepMs), 0),
     feedsPerDay: count ? sum((day) => day.feeds) / count : 0,
-    nappiesPerDay: count ? sum((day) => day.nappies) / count : 0,
+    nappiesPerDay: mean(daysWithNappies(days), (day) => day.nappies) ?? 0,
   };
 }

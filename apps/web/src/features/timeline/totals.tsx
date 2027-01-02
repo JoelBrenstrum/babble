@@ -76,6 +76,7 @@ export function DayTotals({ cards }: { cards: TotalCard[] }) {
                 </div>
               ))}
             </dl>
+            {card.note && <p className="text-caption text-ink-2">{card.note}</p>}
           </Card>
         );
       })}

@@ -800,3 +800,71 @@ describe('formatting and geometry helpers', () => {
     expect(todayKeyFor(new Date('2026-10-08T01:00:00Z'), { timeZone: 'UTC', dayStartMinutes: 120 })).toBe('2026-10-07');
   });
 });
+
+describe('nappy averages', () => {
+  const nappy = (startedAt: string, dirty = false) =>
+    makeEvent('nappy', { startedAt, details: { ...makeEvent('nappy').details, wet: true, dirty } });
+  const events = [
+    nappy('2026-10-01T09:00:00Z', true),
+    nappy('2026-10-01T12:00:00Z', true),
+    nappy('2026-10-06T09:00:00Z'),
+    nappy('2026-10-06T10:00:00Z'),
+    nappy('2026-10-06T11:00:00Z'),
+    nappy('2026-10-06T12:00:00Z'),
+    bottle('2026-10-06T09:00:00Z', 100),
+  ];
+  const run = (measure: string, overrides: Partial<ReportSpec> = {}) =>
+    runReport(
+      spec({
+        series: [{ measure }],
+        range: { from: '2026-10-01', to: '2026-10-07' },
+        options: { includeToday: false },
+        ...overrides,
+      }),
+      events,
+      TODAY,
+      NOW,
+      settings,
+    ).series[0]!;
+
+  it('divides by the days with a nappy logged, and other measures by every day', () => {
+    expect(run('nappies.count')).toMatchObject({ total: 3, sum: 6 });
+    expect(run('nappies.dirty')).toMatchObject({ total: 1, sum: 2 });
+    expect(run('feeds.bottleMl').total).toBeCloseTo(100 / 7);
+  });
+
+  it('uses the same days for weekly and hourly buckets', () => {
+    expect(run('nappies.count', { bucket: 'week' }).values).toEqual([3]);
+    expect(run('nappies.count', { bucket: 'hour' }).values[9]).toBe(1);
+    expect(run('nappies.count', { bucket: 'weekday' }).values[1]).toBe(4);
+  });
+
+  it('skips empty days in the rolling average but still charts them as zero', () => {
+    const series = run('nappies.count', { options: { includeToday: false, average: 7 } });
+    expect(series.values).toEqual([2, 0, 0, 0, 0, 4, 0]);
+    expect(series.average).toEqual([2, 2, 2, 2, 2, 3, 3]);
+  });
+
+  it('averages a heatmap over the same days whether it sums or counts', () => {
+    const cell = (aggregate?: 'count') =>
+      runReport(
+        spec({
+          series: [{ measure: 'nappies.count', ...(aggregate ? { aggregate } : {}) }],
+          range: { from: '2026-10-01', to: '2026-10-07' },
+          bucket: 'hour',
+          chart: 'heatmap',
+          options: { includeToday: false, averageDay: true },
+        }),
+        events,
+        TODAY,
+        NOW,
+        settings,
+      ).grid!.values[0]![9];
+    expect(cell()).toBe(1);
+    expect(cell('count')).toBe(1);
+  });
+
+  it('has no average when no nappies were logged', () => {
+    expect(run('nappies.count', { range: { from: '2026-10-02', to: '2026-10-04' } }).total).toBeNull();
+  });
+});

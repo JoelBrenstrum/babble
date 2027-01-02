@@ -66,6 +66,15 @@ describe('DayPanel', () => {
     expect(screen.getByText('After')).toBeInTheDocument();
   });
 
+  it('sets breast time so far against the usual', async () => {
+    render(
+      <FixtureRouter>
+        <DayPanel {...common} usualBreast={{ ms: 70 * 60_000, days: 7 }} />
+      </FixtureRouter>,
+    );
+    expect(await screen.findByText(/Usually about 1h 10m by now \(7-day average\)/)).toBeInTheDocument();
+  });
+
   it('adds the day rhythm cards after the totals', async () => {
     const rhythm = [
       {

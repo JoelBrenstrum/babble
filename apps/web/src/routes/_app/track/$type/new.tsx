@@ -49,7 +49,7 @@ function NewEntry() {
   const navigate = useNavigate();
   const router = useRouter();
   const units = useUnits(babble.client, baby.id);
-  const { nappyPrompt } = useTrackingSettings(babble.client, baby.id);
+  const { nappyPrompt, askAsleep } = useTrackingSettings(babble.client, baby.id);
   const tracker = trackerFor(eventType);
   const [logPast, setLogPast] = useState(!isSessionType(eventType));
   const showNapPrompt = useNapPrompt();
@@ -99,6 +99,7 @@ function NewEntry() {
                 running,
                 latest,
                 nappyTiming: nappyPrompt,
+                askAsleep,
                 at: draft.startedAt,
               })) {
                 showNapPrompt(prompt);
@@ -115,7 +116,7 @@ function NewEntry() {
 function StartSession({ type, onLogPast }: { type: SessionType; onLogPast: () => void }) {
   const { babble, baby, family } = Route.useRouteContext();
   const units = useUnits(babble.client, baby.id);
-  const { nappyPrompt } = useTrackingSettings(babble.client, baby.id);
+  const { nappyPrompt, askAsleep } = useTrackingSettings(babble.client, baby.id);
   const now = useNow(1000);
   const navigate = useNavigate();
   const router = useRouter();
@@ -142,6 +143,7 @@ function StartSession({ type, onLogPast }: { type: SessionType; onLogPast: () =>
         running: runningEvents,
         latest,
         nappyTiming: nappyPrompt,
+        askAsleep,
         at: startedAt,
       })) {
         showNapPrompt(prompt);

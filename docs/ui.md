@@ -202,7 +202,7 @@ Title (with suggestions from past titles), description, start time, optional dur
 
 ## 12. Timeline: Day
 
-Date switcher (‹ Tue 7 Oct ›). A vertical timeline from day start to day start, with coloured blocks for sleep, feeds and pumps and markers for nappies. Breastfeeds draw each side in its own colour (`feed-left`, `feed-right`), with the idle gaps between sides as a dashed `downtime` outline. Totals per tracker below; the Feeds card shows Left, Right, Idle and Bottle. Tapping a block opens that event. On desktop, the timeline and totals sit side by side.
+Date switcher (‹ Tue 7 Oct ›). A vertical timeline from day start to day start, with coloured blocks for sleep, feeds and pumps and markers for nappies. Breastfeeds draw each side in its own colour (`feed-left`, `feed-right`), with the idle gaps between sides as a dashed `downtime` outline. Totals per tracker below; the Feeds card shows Left, Right, Idle and Bottle. For today, Plus families also see time on the breast so far against the usual by this time of day, averaged over the days in the last 7 with breast time logged (at least 3). Tapping a block opens that event. On desktop, the timeline and totals sit side by side.
 
 **24h** (Day / 24h / 7d / 30d switch): the same timeline and totals for the last 24 hours, ending now, with clock-hour ticks and the now line at the end. It has no date arrows; the header reads "Last 24 hours". The totals and summary strip cover exactly that window.
 
