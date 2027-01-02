@@ -13,7 +13,7 @@ import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { Button } from '@/components/button';
 import { useNapPrompt } from '@/features/nap-prompt';
-import { useRunningCardShell, type RunningCardProps } from './running-card-shell';
+import { RunningCardFrame, useRunningCardShell, type RunningCardProps } from './running-card-shell';
 import { useNow, useSessionPrompts } from '@babble/api/react';
 
 type FeedEvent = Extract<BabyEvent, { type: 'breast_feed' | 'pump' }>;
@@ -21,7 +21,7 @@ type FeedEvent = Extract<BabyEvent, { type: 'breast_feed' | 'pump' }>;
 export function FeedRunningCard(props: RunningCardProps & { event: FeedEvent }) {
   const { event, client } = props;
   const now = useNow(1000);
-  const { action, header, startControls, endControls } = useRunningCardShell(props);
+  const { action, noun, requestDiscard, startControls, endControls } = useRunningCardShell(props);
   const showPrompts = useNapPrompt();
   const promptsFor = useSessionPrompts(client, event.babyId);
 
@@ -30,6 +30,11 @@ export function FeedRunningCard(props: RunningCardProps & { event: FeedEvent }) 
   const paused = open === null;
   const currentMs = open ? now.getTime() - Date.parse(open.startedAt) : 0;
   const title = event.type === 'pump' ? 'Pumping' : 'Feeding';
+  const time = formatTimer(paused ? totals.activeMs : currentMs);
+  const total = `total ${formatDuration(totals.activeMs)}`;
+  const pauseLabel = paused ? 'Resume' : 'Pause';
+  const ending = action.isPending && action.variables?.action.kind === 'end';
+  const togglePause = () => action.mutate({ event, action: paused ? { kind: 'resume' } : { kind: 'pause' } });
 
   async function pressSide(side: Side, active: boolean) {
     const prompts = active ? [] : promptsFor({ kind: 'side', event, side });
@@ -57,18 +62,26 @@ export function FeedRunningCard(props: RunningCardProps & { event: FeedEvent }) 
   }
 
   return (
-    <View
-      className={`gap-3 rounded-card border-2 bg-raised p-5 ${event.type === 'pump' ? 'border-pump/40' : 'border-feed-right/40'}`}
+    <RunningCardFrame
+      className={`border-2 bg-raised ${event.type === 'pump' ? 'border-pump/40' : 'border-feed-right/40'}`}
+      compact={props.compact}
+      title={open ? `${title} · ${SIDE_LABEL[open.side]}` : `${title} · paused`}
+      paused={paused}
+      time={time}
+      note={paused ? undefined : total}
+      eventId={event.id}
+      noun={noun}
+      onDiscard={requestDiscard}
+      pauseLabel={pauseLabel}
+      onPause={togglePause}
+      endLabel="Finish"
+      ending={ending}
+      onEnd={() => void finish()}
     >
-      {header(open ? `${title} · ${SIDE_LABEL[open.side]}` : `${title} · paused`, paused)}
       <View className="flex-row items-baseline gap-3">
-        <Text className={`font-medium text-timer-lg ${paused ? 'text-ink-2' : 'text-ink'}`}>
-          {formatTimer(paused ? totals.activeMs : currentMs)}
-        </Text>
+        <Text className={`font-medium text-timer-lg ${paused ? 'text-ink-2' : 'text-ink'}`}>{time}</Text>
         <Text className="font-sans text-meta text-ink-2">
-          {paused
-            ? `Paused for ${formatDuration(pausedForMs(event.segments, now) ?? 0)}`
-            : `total ${formatDuration(totals.activeMs)}`}
+          {paused ? `Paused for ${formatDuration(pausedForMs(event.segments, now) ?? 0)}` : total}
         </Text>
       </View>
       {startControls}
@@ -102,24 +115,14 @@ export function FeedRunningCard(props: RunningCardProps & { event: FeedEvent }) 
         })}
       </View>
       <View className="flex-row gap-3">
-        <Button
-          variant="secondary"
-          size="lg"
-          className="flex-1"
-          onPress={() => action.mutate({ event, action: paused ? { kind: 'resume' } : { kind: 'pause' } })}
-        >
-          {paused ? 'Resume' : 'Pause'}
+        <Button variant="secondary" size="lg" className="flex-1" onPress={togglePause}>
+          {pauseLabel}
         </Button>
-        <Button
-          size="lg"
-          className="flex-1"
-          onPress={() => void finish()}
-          loading={action.isPending && action.variables?.action.kind === 'end'}
-        >
+        <Button size="lg" className="flex-1" onPress={() => void finish()} loading={ending}>
           Finish
         </Button>
       </View>
       {endControls(finish)}
-    </View>
+    </RunningCardFrame>
   );
 }

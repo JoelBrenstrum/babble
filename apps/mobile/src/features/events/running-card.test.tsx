@@ -1,21 +1,41 @@
+import { queryKeys } from '@babble/api';
 import { sampleBaby, sampleFamily, sampleRunningFeed, sampleRunningSleep } from '@babble/api/fixtures';
 import type { BabyEvent } from '@babble/domain';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { ToastProvider } from '@/components/toast';
 import { createFakeClient } from '@/fixtures/fake-client';
+import { NapPromptProvider } from '@/features/nap-prompt';
 import { RunningCard } from './running-card';
+import type { RunningCardProps } from './running-card-shell';
 
 const fake = createFakeClient();
-const mockShowPrompts = jest.fn();
-jest.mock('@/features/nap-prompt', () => ({ useNapPrompt: () => mockShowPrompts }));
+jest.mock('@react-native-community/datetimepicker', () => {
+  const { View } = jest.requireActual('react-native');
+  return (props: object) => <View testID="picker" {...props} />;
+});
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  SafeAreaView: jest.requireActual('react-native').View,
 }));
 
-async function renderCard(startedSecondsAgo: number, sample: (now: Date) => BabyEvent = sampleRunningFeed) {
+function RunningCards({ event, ...props }: RunningCardProps) {
+  const { data } = useQuery({
+    queryKey: queryKeys.runningEvents(event.babyId),
+    queryFn: () => [event],
+    initialData: [event],
+    enabled: false,
+  });
+  return data.map((running) => <RunningCard key={running.id} event={running} {...props} />);
+}
+
+async function renderCard(
+  startedSecondsAgo: number,
+  sample: (now: Date) => BabyEvent = sampleRunningFeed,
+  compact = false,
+) {
   const now = new Date();
   const event = {
     ...sample(now),
@@ -27,13 +47,16 @@ async function renderCard(startedSecondsAgo: number, sample: (now: Date) => Baby
       client={new QueryClient({ defaultOptions: { queries: { gcTime: Infinity }, mutations: { gcTime: Infinity } } })}
     >
       <ToastProvider>
-        <RunningCard
-          event={event}
-          client={fake.client}
-          timeZone={sampleBaby.timezone}
-          members={sampleFamily.members}
-          onDiscarded={onDiscarded}
-        />
+        <NapPromptProvider client={fake.client} babyId={event.babyId} babyName="Ada" timeZone={sampleBaby.timezone}>
+          <RunningCards
+            event={event}
+            client={fake.client}
+            timeZone={sampleBaby.timezone}
+            members={sampleFamily.members}
+            onDiscarded={onDiscarded}
+            compact={compact}
+          />
+        </NapPromptProvider>
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -43,7 +66,6 @@ async function renderCard(startedSecondsAgo: number, sample: (now: Date) => Baby
 beforeEach(() => {
   fake.rpc.mockClear();
   fake.update.mockClear();
-  mockShowPrompts.mockClear();
 });
 
 describe('RunningCard discard', () => {
@@ -131,7 +153,7 @@ describe('RunningCard prompts', () => {
   it('offers the follow-up prompts once the feed has finished', async () => {
     await renderCard(10 * 60);
     await fireEvent.press(screen.getByRole('button', { name: 'Finish' }));
-    await waitFor(() => expect(mockShowPrompts).toHaveBeenCalledWith([expect.objectContaining({ kind: 'start-nap' })]));
+    expect(await screen.findByText('Is Ada asleep?')).toBeTruthy();
   });
 
   it('shows no prompt when finishing fails', async () => {
@@ -139,6 +161,57 @@ describe('RunningCard prompts', () => {
     await renderCard(10 * 60);
     await fireEvent.press(screen.getByRole('button', { name: 'Finish' }));
     await waitFor(() => expect(fake.rpc).toHaveBeenCalled());
-    expect(mockShowPrompts).not.toHaveBeenCalled();
+    expect(screen.queryByText('Is Ada asleep?')).toBeNull();
+  });
+});
+
+describe('RunningCard collapsed', () => {
+  it('starts collapsed and opens and closes when tapped', async () => {
+    await renderCard(10 * 60, sampleRunningFeed, true);
+    expect(screen.queryByText('Ended earlier?')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: /Feeding · Right/, expanded: false }));
+    expect(screen.getByText('Ended earlier?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Discard feed' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Finish feed' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: /Feeding · Right/, expanded: true }));
+    expect(screen.queryByText('Ended earlier?')).toBeNull();
+  });
+
+  it('keeps an unsaved start time when closed and opened again', async () => {
+    await renderCard(26 * 60, sampleRunningFeed, true);
+    const toggle = () => fireEvent.press(screen.getByRole('button', { name: /^Feeding · Right/ }));
+    await toggle();
+    await fireEvent.press(screen.getByRole('button', { name: /change start time/i }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Start time time' }));
+    const picker = screen.getByTestId('picker');
+    await fireEvent(picker, 'onChange', { type: 'set' }, new Date(picker.props.value.getTime() - 3 * 60_000));
+    expect(screen.getByRole('button', { name: 'Save start' })).toBeEnabled();
+    await toggle();
+    expect(screen.queryByRole('button', { name: 'Save start' })).toBeNull();
+    await toggle();
+    expect(screen.getByRole('button', { name: 'Save start' })).toBeEnabled();
+  });
+
+  it('pauses a nap without opening', async () => {
+    const { event } = await renderCard(30 * 60, sampleRunningSleep, true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Pause nap' }));
+    await waitFor(() => expect(fake.rpc).toHaveBeenCalledWith('pause_session', { target_event_id: event.id }));
+    expect(await screen.findByText('Awake · nap paused')).toBeTruthy();
+    expect(screen.queryByText('Ended earlier?')).toBeNull();
+  });
+
+  it('ends a nap without opening', async () => {
+    const { event } = await renderCard(30 * 60, sampleRunningSleep, true);
+    await fireEvent.press(screen.getByRole('button', { name: 'End nap' }));
+    await waitFor(() =>
+      expect(fake.rpc).toHaveBeenCalledWith('end_session', expect.objectContaining({ target_event_id: event.id })),
+    );
+    await waitFor(() => expect(screen.queryByText('Napping')).toBeNull());
+  });
+
+  it('offers the follow-up prompts when a feed is finished from the bar', async () => {
+    await renderCard(10 * 60, sampleRunningFeed, true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Finish feed' }));
+    expect(await screen.findByText('Is Ada asleep?')).toBeTruthy();
   });
 });

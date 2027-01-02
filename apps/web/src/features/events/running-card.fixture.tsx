@@ -7,7 +7,7 @@ import { RunningCard } from './running-card';
 const now = new Date();
 const feed = sampleRunningFeed(now);
 
-function Card({ event }: { event: typeof feed }) {
+function Card({ event, compact }: { event: typeof feed; compact?: boolean }) {
   return (
     <FixtureRouter>
       <div className="mx-auto max-w-md">
@@ -16,6 +16,7 @@ function Card({ event }: { event: typeof feed }) {
           client={fixtureClient}
           timeZone={sampleBaby.timezone}
           members={sampleFamily.members}
+          compact={compact}
         />
       </div>
     </FixtureRouter>
@@ -26,4 +27,7 @@ export default {
   Feeding: <Card event={feed} />,
   Paused: <Card event={applySessionAction(feed, { kind: 'pause' }, now)} />,
   Napping: <Card event={sampleRunningSleep(now)} />,
+  'Feeding · collapsed': <Card event={feed} compact />,
+  'Paused · collapsed': <Card event={applySessionAction(feed, { kind: 'pause' }, now)} compact />,
+  'Napping · collapsed': <Card event={sampleRunningSleep(now)} compact />,
 };
