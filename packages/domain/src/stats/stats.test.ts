@@ -120,6 +120,13 @@ describe('statsReport', () => {
     expect(figure('nappies', 'Dirty per day')).toBe('1');
   });
 
+  it('says how many days the nappy averages cover when some had none logged', () => {
+    const note = (from: readonly string[]) =>
+      statsReport(events, from, '2026-10-08', NOW, settings).cards.find((card) => card.key === 'nappies')!.note;
+    expect(note(keys)).toBe('Averaged over the 1 day with nappies logged.');
+    expect(note(['2026-10-07', '2026-10-08'])).toBeUndefined();
+  });
+
   it('measures stretches, wake windows, gaps, sides and downtime', () => {
     expect(figure('sleep', 'Longest stretch')).toBe('4h 00m');
     expect(figure('sleep', 'Wake window')).toBe('3h 30m');

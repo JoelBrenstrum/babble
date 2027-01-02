@@ -344,8 +344,13 @@ function heatmapGrid(plans: readonly SeriesPlan[], dayKeys: readonly string[], s
   };
 }
 
-function averageDayGrid(series: ReportSeriesResult, hours: readonly BucketDef[], days: number): ReportGrid {
-  const scale = series.aggregate === 'count' && days > 0 ? 1 / days : 1;
+function averageDayGrid(
+  series: ReportSeriesResult,
+  hours: readonly BucketDef[],
+  days: number,
+  countedDays = days,
+): ReportGrid {
+  const scale = series.aggregate === 'count' && countedDays > 0 ? 1 / countedDays : 1;
   const values = series.values.map((value) => (value ?? 0) * scale);
   return {
     rows: [{ key: 'average', label: 'Average', title: 'Average', days }],
@@ -568,7 +573,7 @@ export function runReport(
     grid:
       spec.chart === 'heatmap' && current.plans.length
         ? spec.options.averageDay && series[0]
-          ? averageDayGrid(series[0], buckets, dayKeys.length)
+          ? averageDayGrid(series[0], buckets, dayKeys.length, first?.loggedDays?.size)
           : heatmapGrid(current.plans, dayKeys, settings)
         : null,
     distribution:

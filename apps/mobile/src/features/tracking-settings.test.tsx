@@ -95,5 +95,7 @@ describe('BabyTrackingSettings', () => {
         asleep_prompt_enabled: false,
       }),
     );
+    expect(await screen.findByRole('checkbox', { name: 'When a feed ends', checked: false })).toBeTruthy();
+    expect(screen.getAllByRole('checkbox', { name: "Don't ask" }).at(-1)).toBeChecked();
   });
 });

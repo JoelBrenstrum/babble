@@ -845,6 +845,25 @@ describe('nappy averages', () => {
     expect(series.average).toEqual([2, 2, 2, 2, 2, 3, 3]);
   });
 
+  it('averages a heatmap over the same days whether it sums or counts', () => {
+    const cell = (aggregate?: 'count') =>
+      runReport(
+        spec({
+          series: [{ measure: 'nappies.count', ...(aggregate ? { aggregate } : {}) }],
+          range: { from: '2026-10-01', to: '2026-10-07' },
+          bucket: 'hour',
+          chart: 'heatmap',
+          options: { includeToday: false, averageDay: true },
+        }),
+        events,
+        TODAY,
+        NOW,
+        settings,
+      ).grid!.values[0]![9];
+    expect(cell()).toBe(1);
+    expect(cell('count')).toBe(1);
+  });
+
   it('has no average when no nappies were logged', () => {
     expect(run('nappies.count', { range: { from: '2026-10-02', to: '2026-10-04' } }).total).toBeNull();
   });

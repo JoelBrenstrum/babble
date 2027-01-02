@@ -147,7 +147,11 @@ export function rollingComparison(input: {
   const { window: currentWindow, current, events, settings, baby } = input;
   const window = previous24hWindow(currentWindow);
   const previousKey = dayKeyFor(window.end.toISOString(), baby.timezone, baby.day_start_minutes);
-  const summary = summariseDay(events, window, summaryOptions(settings, baby, previousKey, window.end));
+  const summary = summariseDay(
+    events.map((event) => breastFeedUntil(event, window.end)),
+    window,
+    summaryOptions(settings, baby, previousKey, window.end),
+  );
   return {
     previousKey,
     previousLabel: PREVIOUS_24H_LABEL,

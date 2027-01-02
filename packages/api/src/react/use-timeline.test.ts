@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { sampleBaby } from '../fixtures';
+import type { BabyEvent } from '@babble/domain';
+import { sampleBaby, sampleRunningFeed } from '../fixtures';
 import { queryKeys } from '../queries';
 import { fakeClient } from '../test-utils';
 import {
@@ -16,7 +17,7 @@ import {
 } from './use-timeline';
 
 const { fetchEvents, fetchSettings } = vi.hoisted(() => ({
-  fetchEvents: vi.fn(async () => []),
+  fetchEvents: vi.fn(async (): Promise<BabyEvent[]> => []),
   fetchSettings: vi.fn(async (): Promise<object | null> => null),
 }));
 vi.mock('../families', async (importOriginal) => ({
@@ -171,15 +172,27 @@ describe('useUsualBreastTime', () => {
     expect(fetchEvents).not.toHaveBeenCalled();
   });
 
-  it('fetches the past week once as the clock moves on', async () => {
+  it('recounts as the clock moves on without fetching the past week again', async () => {
     const { client, wrapper } = setup();
     fetchEvents.mockClear();
-    const { rerender } = renderHook(({ now }) => useUsualBreastTime(props(client, now, true)), {
+    fetchEvents.mockResolvedValueOnce(
+      ['2026-10-09', '2026-10-10', '2026-10-11'].map((day) => {
+        const span = { startedAt: `${day}T02:50:00Z`, endedAt: `${day}T03:10:00Z` };
+        return {
+          ...sampleRunningFeed(new Date(span.endedAt)),
+          id: day,
+          ...span,
+          segments: [{ side: 'left', ...span }],
+        } as BabyEvent;
+      }),
+    );
+    const { result, rerender } = renderHook(({ now }) => useUsualBreastTime(props(client, now, true)), {
       wrapper,
       initialProps: { now: '2026-10-12T03:00:00Z' },
     });
-    await waitFor(() => expect(fetchEvents).toHaveBeenCalledTimes(1));
-    rerender({ now: '2026-10-12T03:01:00Z' });
+    await waitFor(() => expect(result.current).toEqual({ ms: 10 * 60_000, days: 3 }));
+    rerender({ now: '2026-10-12T03:05:00Z' });
+    expect(result.current).toEqual({ ms: 15 * 60_000, days: 3 });
     expect(fetchEvents).toHaveBeenCalledTimes(1);
   });
 });

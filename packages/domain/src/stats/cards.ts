@@ -82,7 +82,8 @@ export function buildCards({
 }: CardInput): StatsCard[] {
   const daily = (label: string) => (single ? label : `${label} per day`);
   const average = (pick: (day: DaySummary) => number) => mean(counted, pick) ?? 0;
-  const nappyAverage = (pick: (day: DaySummary) => number) => mean(daysWithNappies(counted), pick) ?? 0;
+  const nappyDays = daysWithNappies(counted);
+  const nappyAverage = (pick: (day: DaySummary) => number) => mean(nappyDays, pick) ?? 0;
   const span = (event: BabyEvent) => ({
     start: ms(event.startedAt),
     end: event.endedAt ? ms(event.endedAt) : now.getTime(),
@@ -187,6 +188,11 @@ export function buildCards({
         bars((day) => [day.wet - day.both, day.both, day.dirty - day.both]),
       ),
       colours,
+      ...(nappyDays.length > 0 && nappyDays.length < counted.length
+        ? {
+            note: `Averaged over the ${nappyDays.length === 1 ? '1 day' : `${nappyDays.length} days`} with nappies logged.`,
+          }
+        : {}),
     },
   ];
 

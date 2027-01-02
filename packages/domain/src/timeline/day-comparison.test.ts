@@ -275,6 +275,13 @@ describe('rollingComparison', () => {
     });
   });
 
+  it('counts only the breast time inside the earlier window', () => {
+    const at = { startedAt: '2026-10-07T02:50:00Z', endedAt: '2026-10-07T03:10:00Z' };
+    const feed = makeEvent('breast_feed', { id: 'across-feed', ...at, segments: [{ side: 'left', ...at }] });
+    const { rows } = rollingComparison({ window, current, events: [feed], settings, baby });
+    expect(rows.find((row) => row.key === 'breast')?.previous).toBe('10m');
+  });
+
   it('lays out only what falls in the earlier window', () => {
     expect(comparison.layout.sleep.map((item) => item.event.id)).toEqual(['older-nap', 'across']);
     expect(comparison.layout.feeds.map((item) => item.event.id)).toEqual(['older-bottle']);
