@@ -31,7 +31,7 @@ function makeData(overrides: Partial<ChairData> = {}): ChairData {
     fullscreen: { supported: true, active: false },
     offline: false,
     lastFeed: 'Last fed 2h 10m ago · Right side · 18m',
-    due: { text: 'Next feed due in 42m · around 3:02 pm', overdue: false },
+    due: { text: 'Next feed due in 42m · around 3:02 pm', short: 'Feed in 42m', overdue: false },
     suggested: 'left',
     previousSides: { left: '6m', right: '15m' },
     feed: null,

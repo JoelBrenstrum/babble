@@ -123,7 +123,24 @@ export function wakeWindows(spans: readonly Span[], settings: InsightSettings): 
 
 const duration = (ms: number) => formatDuration(ms, { seconds: false });
 
+export interface TypicalWakeWindows {
+  byOrder: (number | null)[];
+  beforeBed: number | null;
+}
+
 const ORDINALS = ['First of the day', 'Second', 'Third', 'Fourth', 'Fifth'];
+
+export function typicalWakeWindows(windows: readonly WakeWindow[], dayKeys: ReadonlySet<string>): TypicalWakeWindows {
+  const recent = windows.filter((window) => dayKeys.has(window.dayKey));
+  const typical = (sample: readonly WakeWindow[]) =>
+    sample.length >= MIN_SAMPLES ? median(sample.map((window) => window.ms)) : null;
+  return {
+    byOrder: ORDINALS.map((_, index) =>
+      typical(recent.filter((window) => window.order === index + 1 && !window.beforeBed)),
+    ),
+    beforeBed: typical(recent.filter((window) => window.beforeBed)),
+  };
+}
 
 export function wakeWindowCard(windows: readonly WakeWindow[], dayKeys: readonly string[]): StatsCard | null {
   const { recent, earlier } = weekSplit(dayKeys);
@@ -134,15 +151,12 @@ export function wakeWindowCard(windows: readonly WakeWindow[], dayKeys: readonly
 
   const figures = [{ label: 'Typical', value: duration(typical) }];
   if (before !== null) figures.push({ label: 'On last week', value: durationChange(typical, before) });
+  const { byOrder, beforeBed } = typicalWakeWindows(windows, recent);
   ORDINALS.forEach((label, index) => {
-    const sample = thisWeek.filter((window) => window.order === index + 1 && !window.beforeBed);
-    const value = median(sample.map((window) => window.ms));
-    if (value !== null && sample.length >= MIN_SAMPLES) figures.push({ label, value: duration(value) });
+    const value = byOrder[index] ?? null;
+    if (value !== null) figures.push({ label, value: duration(value) });
   });
-  const bedtime = thisWeek.filter((window) => window.beforeBed);
-  const beforeBed = median(bedtime.map((window) => window.ms));
-  if (beforeBed !== null && bedtime.length >= MIN_SAMPLES)
-    figures.push({ label: 'Before bed', value: duration(beforeBed) });
+  if (beforeBed !== null) figures.push({ label: 'Before bed', value: duration(beforeBed) });
 
   const bars = dayKeys.slice(-INSIGHT_DAYS).map((dayKey) => ({
     label: dayKey,

@@ -8,6 +8,9 @@ const settings = {
   feed_reminder_enabled: true,
   feed_reminder_interval_min: 180,
   feed_reminder_at_night: true,
+  bedtime_plan_enabled: true,
+  bedtime_plan_hidden_until: null,
+  wind_down_minutes: 20,
   night_start_minutes: 19 * 60,
   night_end_minutes: 7 * 60,
 };
@@ -61,7 +64,11 @@ describe('buildChairData', () => {
       bottle: { amount: 120, content: 'breast_milk' },
     });
     expect(data.lastFeed).toBe('Last fed 8:00 am · 4h 00m ago · Right side · 20m');
-    expect(data.due).toEqual({ text: 'Overdue 1h 00m · was due 11:00 am · Left side next', overdue: true });
+    expect(data.due).toEqual({
+      text: 'Overdue 1h 00m · was due 11:00 am · Left side next',
+      short: 'Feed 1h 00m overdue · L',
+      overdue: true,
+    });
   });
 
   it('describes a running feed, who started it, and the nappy prompts', () => {

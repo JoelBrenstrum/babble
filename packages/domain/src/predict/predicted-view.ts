@@ -1,4 +1,5 @@
 import { formatDuration } from '../format/duration';
+import type { StatusText } from '../format/status-text';
 import { formatTimeOfDay } from '../time/local-time';
 import type { TimelineTip } from '../timeline/item-label';
 import { fractionOf, type TimeWindow } from '../time/windows';
@@ -10,7 +11,8 @@ import { DAY_MS, HOUR_MS, MINUTE_MS } from '../time/constants';
 import type { NightSettings } from '../time/night';
 
 export const PREDICTION_HORIZON_MS = 4 * HOUR_MS;
-const LOOKBACK_MS = 7 * DAY_MS;
+// Seven full days before today, plus the night before the first of them.
+const LOOKBACK_MS = 9 * DAY_MS;
 const FADED_OPACITY = 0.35;
 const NARROW_WINDOW_MS = 10 * MINUTE_MS;
 
@@ -58,9 +60,18 @@ function span(window: PredictedWindow, timeZone: string): string {
   return `${formatTimeOfDay(window.from, timeZone)}–${formatTimeOfDay(window.to, timeZone)}`;
 }
 
-export function predictionText(prediction: Prediction | null, now: Date, timeZone: string): string | null {
+function shortSpan(window: PredictedWindow, timeZone: string): string {
+  const [from, fromHalf] = formatTimeOfDay(window.from, timeZone).split(' ');
+  const to = formatTimeOfDay(window.to, timeZone);
+  return to.endsWith(` ${fromHalf}`) ? `${from}–${to}` : span(window, timeZone);
+}
+
+export function predictionText(prediction: Prediction | null, now: Date, timeZone: string): StatusText | null {
   if (!prediction) return null;
-  if (prediction.wakeWindow) return wakeWindowText(prediction.wakeWindow, now, timeZone).text;
+  if (prediction.wakeWindow) {
+    const { text, short } = wakeWindowText(prediction.wakeWindow, now, timeZone);
+    return { text, short };
+  }
   const { blocks } = prediction;
   const first = blocks[0];
   if (!first) return null;
@@ -68,20 +79,33 @@ export function predictionText(prediction: Prediction | null, now: Date, timeZon
   if (first.kind === 'sleep' && first.continuesRunning) {
     const window = first.endWindow;
     if (Date.parse(first.endedAt) > nowMs) {
-      return narrow(window)
-        ? `Likely awake around ${formatTimeOfDay(first.endedAt, timeZone)}`
-        : `Likely awake ${span(window, timeZone)}`;
+      if (!narrow(window)) {
+        return { text: `Likely awake ${span(window, timeZone)}`, short: `Awake ${shortSpan(window, timeZone)}` };
+      }
+      const at = formatTimeOfDay(first.endedAt, timeZone);
+      return { text: `Likely awake around ${at}`, short: `Awake ~${at}` };
     }
-    if (window && nowMs <= Date.parse(window.to)) return `Likely awake by ${formatTimeOfDay(window.to, timeZone)}`;
-    return 'Sleeping longer than usual';
+    if (window && nowMs <= Date.parse(window.to)) {
+      const by = formatTimeOfDay(window.to, timeZone);
+      return { text: `Likely awake by ${by}`, short: `Awake by ${by}` };
+    }
+    return { text: 'Sleeping longer than usual', short: 'Longer than usual' };
   }
   const sleep = blocks.find((block) => block.kind === 'sleep' && !block.continuesRunning);
   if (!sleep) return null;
   const window = sleep.startWindow;
-  if (narrow(window)) return `Likely asleep around ${formatTimeOfDay(sleep.startedAt, timeZone)}`;
-  if (nowMs < Date.parse(window.from)) return `Next sleep likely ${span(window, timeZone)}`;
-  if (nowMs <= Date.parse(window.to)) return `Sleep window open until ${formatTimeOfDay(window.to, timeZone)}`;
-  return 'Past the usual sleep window, likely ready now';
+  if (narrow(window)) {
+    const at = formatTimeOfDay(sleep.startedAt, timeZone);
+    return { text: `Likely asleep around ${at}`, short: `Asleep ~${at}` };
+  }
+  if (nowMs < Date.parse(window.from)) {
+    return { text: `Next sleep likely ${span(window, timeZone)}`, short: `Sleep ${shortSpan(window, timeZone)}` };
+  }
+  if (nowMs <= Date.parse(window.to)) {
+    const by = formatTimeOfDay(window.to, timeZone);
+    return { text: `Sleep window open until ${by}`, short: `Asleep by ${by}` };
+  }
+  return { text: 'Past the usual sleep window, likely ready now', short: 'Ready for sleep' };
 }
 
 function blockLabel(block: PredictedBlock, timeZone: string): string {

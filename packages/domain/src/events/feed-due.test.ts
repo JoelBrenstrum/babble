@@ -56,18 +56,20 @@ describe('nextFeedDue', () => {
 describe('feedDueText', () => {
   const due = { dueAt: '2026-10-06T11:00:00.000Z', nextSide: 'left' as const };
   it.each([
-    ['2026-10-06T10:18:00Z', 'Next feed due in 42m · around 11:00 am · Left side next', false],
-    ['2026-10-06T08:00:00Z', 'Next feed due in 3h 00m · around 11:00 am · Left side next', false],
-    ['2026-10-06T11:00:30Z', 'Feed due now · Left side next', false],
-    ['2026-10-06T11:10:00Z', 'Overdue 10m · was due 11:00 am · Left side next', true],
-  ])('at %s says %s', (now, text, overdue) => {
-    expect(feedDueText(due, new Date(now), 'UTC')).toEqual({ text, overdue });
+    ['2026-10-06T10:18:00Z', 'Next feed due in 42m · around 11:00 am · Left side next', 'Feed in 42m · L', false],
+    ['2026-10-06T08:00:00Z', 'Next feed due in 3h 00m · around 11:00 am · Left side next', 'Feed in 3h 00m · L', false],
+    ['2026-10-06T11:00:30Z', 'Feed due now · Left side next', 'Feed now · L', false],
+    ['2026-10-06T11:10:00Z', 'Overdue 10m · was due 11:00 am · Left side next', 'Feed 10m overdue · L', true],
+  ])('at %s says %s', (now, text, short, overdue) => {
+    expect(feedDueText(due, new Date(now), 'UTC')).toEqual({ text, short, overdue });
   });
 
   it('leaves out the side when only bottles are logged', () => {
-    expect(feedDueText({ ...due, nextSide: null }, new Date('2026-10-06T10:18:00Z'), 'UTC').text).toBe(
-      'Next feed due in 42m · around 11:00 am',
-    );
+    expect(feedDueText({ ...due, nextSide: null }, new Date('2026-10-06T10:18:00Z'), 'UTC')).toEqual({
+      text: 'Next feed due in 42m · around 11:00 am',
+      short: 'Feed in 42m',
+      overdue: false,
+    });
   });
 
   it("gives the due time in the baby's time zone", () => {

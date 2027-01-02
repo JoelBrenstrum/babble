@@ -159,7 +159,9 @@ export {
   feedReminderPatch,
   nextFeedDue,
   type FeedDueMarker,
+  type FeedDueText,
 } from './events/feed-due';
+export type { StatusText } from './format/status-text';
 export { importedNote, summariseImport } from './huckleberry/summary';
 export { type PredictedBlock, type PredictedWindow } from './predict/predict-day';
 export {
@@ -172,6 +174,25 @@ export {
   type Prediction,
 } from './predict/predicted-view';
 export { ROUTINE_AGE_WEEKS, wakeWindowText, type WakeWindow } from './predict/wake-window';
+export {
+  bedtimePlan,
+  bedtimePlanBlocks,
+  bedtimePlanView,
+  DEFAULT_WIND_DOWN_MINUTES,
+  isPlanHidden,
+  planDay,
+  planHiddenUntil,
+  planMorning,
+  plannedTextShift,
+  predictedBesidePlan,
+  windDownText,
+  withDay,
+  type BedtimePlan,
+  type BedtimePlanRow,
+  type BedtimePlanView,
+  type BedtimeRowKind,
+  type PlannedBlock,
+} from './predict/bedtime-plan';
 export {
   barAnchor,
   barLines,

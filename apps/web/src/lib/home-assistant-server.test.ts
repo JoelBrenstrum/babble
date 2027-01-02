@@ -32,6 +32,9 @@ const SETTINGS = {
   feed_reminder_enabled: true,
   feed_reminder_interval_min: 180,
   feed_reminder_at_night: false,
+  bedtime_plan_enabled: true,
+  bedtime_plan_hidden_until: null,
+  wind_down_minutes: 20,
   night_start_minutes: 1140,
   night_end_minutes: 420,
   nappy_prompt: 'off',
@@ -138,7 +141,7 @@ describe('babyState', () => {
     const body = (await response.json()) as { sleep: { state: string; asleep_s: number }; predictions: unknown };
     expect(body.sleep).toMatchObject({ state: 'active', asleep_s: 3600 });
     expect(body.predictions).not.toBeNull();
-    expect(live.data.events).toHaveBeenCalledWith('baby-1', '2026-09-29T12:00:00Z');
+    expect(live.data.events).toHaveBeenCalledWith('baby-1', '2026-09-27T12:00:00Z');
   });
 
   it('leaves out predictions for a free family when billing is on', async () => {

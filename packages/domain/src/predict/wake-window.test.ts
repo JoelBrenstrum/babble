@@ -139,16 +139,20 @@ describe('wakeWindowText', () => {
   it('counts down to settling before the window opens', () => {
     expect(wakeWindowText(window, at('00:52'), TZ)).toEqual({
       text: 'Wake window 1h 15m–1h 45m · start settling in 23m · around 2:15 pm',
+      short: 'Settle in 23m',
       overdue: false,
     });
-    expect(wakeWindowText(window, new Date('2026-10-13T01:14:30Z'), TZ).text).toBe(
-      'Wake window 1h 15m–1h 45m · start settling now',
-    );
+    expect(wakeWindowText(window, new Date('2026-10-13T01:14:30Z'), TZ)).toEqual({
+      text: 'Wake window 1h 15m–1h 45m · start settling now',
+      short: 'Settle now',
+      overdue: false,
+    });
   });
 
   it('says when to be asleep by once the window is open', () => {
     expect(wakeWindowText(window, at('01:30'), TZ)).toEqual({
       text: 'Wake window 1h 15m–1h 45m · time to settle · asleep by 2:45 pm',
+      short: 'Asleep by 2:45 pm',
       overdue: false,
     });
   });
@@ -156,6 +160,7 @@ describe('wakeWindowText', () => {
   it('says how far past the window it is', () => {
     expect(wakeWindowText(window, at('02:05'), TZ)).toEqual({
       text: 'Past the 1h 15m–1h 45m wake window by 20m · likely ready for sleep',
+      short: 'Ready for sleep',
       overdue: true,
     });
   });

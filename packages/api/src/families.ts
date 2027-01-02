@@ -142,6 +142,12 @@ export async function updateBabySettings(
   );
 }
 
+export async function hideBedtimePlan(client: BabbleClient, babyId: string, until: string | null): Promise<void> {
+  unwrapVoid(
+    await client.rpc('hide_bedtime_plan', { target_baby_id: babyId, ...(until ? { hidden_until: until } : {}) }),
+  );
+}
+
 export async function updateFamilySettings(
   client: BabbleClient,
   familyId: string,

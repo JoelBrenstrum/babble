@@ -51,6 +51,8 @@ export type Database = {
         Row: {
           asleep_prompt_enabled: boolean;
           baby_id: string;
+          bedtime_plan_enabled: boolean;
+          bedtime_plan_hidden_until: string | null;
           feed_reminder_at_night: boolean;
           feed_reminder_enabled: boolean;
           feed_reminder_interval_min: number | null;
@@ -58,10 +60,13 @@ export type Database = {
           night_end_minutes: number;
           night_start_minutes: number;
           updated_at: string;
+          wind_down_minutes: number;
         };
         Insert: {
           asleep_prompt_enabled?: boolean;
           baby_id: string;
+          bedtime_plan_enabled?: boolean;
+          bedtime_plan_hidden_until?: string | null;
           feed_reminder_at_night?: boolean;
           feed_reminder_enabled?: boolean;
           feed_reminder_interval_min?: number | null;
@@ -69,10 +74,13 @@ export type Database = {
           night_end_minutes?: number;
           night_start_minutes?: number;
           updated_at?: string;
+          wind_down_minutes?: number;
         };
         Update: {
           asleep_prompt_enabled?: boolean;
           baby_id?: string;
+          bedtime_plan_enabled?: boolean;
+          bedtime_plan_hidden_until?: string | null;
           feed_reminder_at_night?: boolean;
           feed_reminder_enabled?: boolean;
           feed_reminder_interval_min?: number | null;
@@ -80,6 +88,7 @@ export type Database = {
           night_end_minutes?: number;
           night_start_minutes?: number;
           updated_at?: string;
+          wind_down_minutes?: number;
         };
         Relationships: [
           {
@@ -823,6 +832,7 @@ export type Database = {
           signup_mode: Database['public']['Enums']['signup_mode'];
         }[];
       };
+      hide_bedtime_plan: { Args: { hidden_until?: string; target_baby_id: string }; Returns: undefined };
       import_events: {
         Args: { events: Json; target_baby_id: string };
         Returns: {

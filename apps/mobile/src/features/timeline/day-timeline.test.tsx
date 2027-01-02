@@ -76,6 +76,44 @@ describe('DayTimeline', () => {
     expect(screen.queryByTestId('timeline-tip')).toBeNull();
   });
 
+  it('draws the bedtime plan, with the night labelled inside its block', async () => {
+    const now = new Date();
+    const window = { start: new Date(now.getTime() - 12 * 3_600_000), end: new Date(now.getTime() + 12 * 3_600_000) };
+    await render(
+      <DayTimeline
+        layout={dayLayout([], window, now)}
+        ticks={[]}
+        timeZone={sampleBaby.timezone}
+        units="metric"
+        nowFrac={0.5}
+        now={now}
+        planned={[
+          {
+            kind: 'nap',
+            late: false,
+            startFrac: 0.64,
+            endFrac: 0.67,
+            text: '3:20–4:05',
+            label: 'Planned nap 3:20 pm–4:05 pm',
+          },
+          {
+            kind: 'bed',
+            late: false,
+            startFrac: 0.83,
+            endFrac: 1,
+            text: 'Bed by 8:00 pm',
+            label: 'Planned bedtime 8:00 pm',
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByLabelText('Planned nap 3:20 pm–4:05 pm')).toBeTruthy();
+    expect(screen.getByText('3:20–4:05')).toBeTruthy();
+    expect(screen.getByLabelText('Planned bedtime 8:00 pm')).toBeTruthy();
+    expect(screen.getByText('Bed by 8:00 pm')).toBeTruthy();
+    expect(screen.getAllByTestId('planned-block')).toHaveLength(2);
+  });
+
   it('draws minor hours as unlabelled lines', async () => {
     const now = new Date();
     const window = { start: new Date(now.getTime() - 12 * 3_600_000), end: new Date(now.getTime() + 12 * 3_600_000) };

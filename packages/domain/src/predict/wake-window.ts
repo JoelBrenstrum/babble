@@ -1,4 +1,5 @@
 import { formatDuration } from '../format/duration';
+import type { StatusText } from '../format/status-text';
 import { DAYS_PER_MONTH } from '../growth/growth';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../time/constants';
 import { formatTimeOfDay } from '../time/local-time';
@@ -115,7 +116,7 @@ function reasonNote(window: WakeWindow): string {
     : ` · a good night makes up for the ${short(window.napMs)} nap`;
 }
 
-export function wakeWindowText(window: WakeWindow, now: Date, timeZone: string): { text: string; overdue: boolean } {
+export function wakeWindowText(window: WakeWindow, now: Date, timeZone: string): StatusText & { overdue: boolean } {
   const woke = Date.parse(window.wokeAt);
   const from = Date.parse(window.from);
   const to = Date.parse(window.to);
@@ -125,18 +126,28 @@ export function wakeWindowText(window: WakeWindow, now: Date, timeZone: string):
   if (nowMs > to) {
     const over = nowMs - to;
     const by = over < MINUTE_MS ? '' : ` by ${short(over)}`;
-    return { text: `Past the ${range} wake window${by} · likely ready for sleep${note}`, overdue: true };
+    return {
+      text: `Past the ${range} wake window${by} · likely ready for sleep${note}`,
+      short: 'Ready for sleep',
+      overdue: true,
+    };
   }
   if (nowMs >= from) {
+    const by = formatTimeOfDay(window.to, timeZone);
     return {
-      text: `Wake window ${range} · time to settle · asleep by ${formatTimeOfDay(window.to, timeZone)}${note}`,
+      text: `Wake window ${range} · time to settle · asleep by ${by}${note}`,
+      short: `Asleep by ${by}`,
       overdue: false,
     };
   }
   const wait = from - nowMs;
-  const settle =
-    wait < MINUTE_MS
-      ? 'start settling now'
-      : `start settling in ${short(wait)} · around ${formatTimeOfDay(window.from, timeZone)}`;
-  return { text: `Wake window ${range} · ${settle}${note}`, overdue: false };
+  const settleNow = wait < MINUTE_MS;
+  const settle = settleNow
+    ? 'start settling now'
+    : `start settling in ${short(wait)} · around ${formatTimeOfDay(window.from, timeZone)}`;
+  return {
+    text: `Wake window ${range} · ${settle}${note}`,
+    short: settleNow ? 'Settle now' : `Settle in ${short(wait)}`,
+    overdue: false,
+  };
 }

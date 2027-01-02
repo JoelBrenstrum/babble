@@ -17,6 +17,9 @@ const settings: BabySettings = {
   feed_reminder_enabled: false,
   feed_reminder_interval_min: null,
   feed_reminder_at_night: true,
+  bedtime_plan_enabled: true,
+  bedtime_plan_hidden_until: null,
+  wind_down_minutes: 20,
   nappy_prompt: 'feed_start',
   asleep_prompt_enabled: true,
   updated_at: '2026-10-01T00:00:00Z',
@@ -99,6 +102,46 @@ describe('BabyTrackingSettings asleep question', () => {
     await userEvent.click(group.getByRole('checkbox', { name: "Don't ask" }));
     expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { asleep_prompt_enabled: false });
     expect(await group.findByRole('checkbox', { name: "Don't ask", checked: true })).toBeInTheDocument();
+  });
+});
+
+describe('BabyTrackingSettings bedtime plan', () => {
+  const renderSettings = (bedtimePlan: boolean) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BabyTrackingSettings
+          client={fixtureClient}
+          babyId={sampleBaby.id}
+          disabled={false}
+          bedtimePlan={bedtimePlan}
+        />
+      </QueryClientProvider>,
+    );
+
+  it('can hide the bedtime plan', async () => {
+    current = settings;
+    updateBabySettings.mockResolvedValue({ ...settings, bedtime_plan_enabled: false });
+    renderSettings(true);
+    const group = await screen.findByRole('radiogroup', { name: 'Bedtime plan' });
+    expect(within(group).getByRole('radio', { name: 'Show' })).toBeChecked();
+    await userEvent.click(within(group).getByRole('radio', { name: 'Hide' }));
+    expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { bedtime_plan_enabled: false });
+    expect(await within(group).findByRole('radio', { name: 'Hide', checked: true })).toBeInTheDocument();
+  });
+
+  it('sets how long before bed to wind down, while the plan is shown', async () => {
+    current = settings;
+    updateBabySettings.mockResolvedValue({ ...settings, wind_down_minutes: 25 });
+    renderSettings(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Increase wind down before bed by 5' }));
+    expect(updateBabySettings).toHaveBeenLastCalledWith(fixtureClient, sampleBaby.id, { wind_down_minutes: 25 });
+  });
+
+  it('leaves the choice out for families without the plan', async () => {
+    current = settings;
+    renderSettings(false);
+    await screen.findByLabelText('Night starts');
+    expect(screen.queryByRole('radiogroup', { name: 'Bedtime plan' })).toBeNull();
   });
 });
 

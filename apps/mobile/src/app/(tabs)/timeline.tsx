@@ -1,5 +1,7 @@
 import { babySettingsQuery } from '@babble/api';
 import {
+  bedtimePlanBlocks,
+  bedtimePlanView,
   comparisonToggleLabel,
   daySummaryStrip,
   filterLayout,
@@ -7,6 +9,7 @@ import {
   shownLanes,
   dayRhythmCards,
   dayTotalCards,
+  predictedBesidePlan,
   predictedLayout,
   predictionText,
   timelineModel,
@@ -25,6 +28,8 @@ import {
   useDayComparison,
   useDayRhythm,
   useNow,
+  useBedtimePlan,
+  useBedtimePlanHiding,
   usePrediction,
   useRollingComparison,
   useTimelineMarkers,
@@ -41,7 +46,10 @@ import { PageSpinner } from '@/components/page-spinner';
 import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { PlusBadge, PlusDialog } from '@/components/plus';
-import { PredictionLine } from '@/features/home-overview';
+import { useCanLog } from '@/lib/use-can-log';
+import { NoticeChips } from '@/components/notice-chips';
+import { BedtimePlanLine } from '@/features/bedtime-plan';
+import { sleepNotice } from '@/features/status-notices';
 import { DayComparisonCard } from '@/features/timeline/day-comparison';
 import { DayTimeline } from '@/features/timeline/day-timeline';
 import { LaneToggles } from '@/features/timeline/lane-toggles';
@@ -94,13 +102,18 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
   const model = timeline.model ?? timelineModel({ view, date, events: [], settings, baby, now });
 
   const prediction = usePrediction(client, config.billingEnabled, baby, family, now);
-  const predicted =
-    model.view === 'day' && dayKey === todayKey
-      ? predictedLayout(prediction, model.day.window, now, baby.timezone)
-      : null;
-  const showsPrediction = Boolean(predicted && (predicted.sleep.length || predicted.feeds.length));
-  const predictionLine =
-    model.view === 'day' && dayKey === todayKey ? predictionText(prediction, now, baby.timezone) : null;
+  const showsToday = model.view === 'day' && dayKey === todayKey;
+  const plan = useBedtimePlan(client, config.billingEnabled, baby, family, now, showsToday);
+  const logging = useCanLog();
+  const planHiding = useBedtimePlanHiding(client, config.billingEnabled, baby, family, plan, now, logging);
+  const planView = showsToday ? bedtimePlanView(plan, now, { timeZone: baby.timezone, name: baby.name }) : null;
+  const planned =
+    model.view === 'day' && showsToday ? bedtimePlanBlocks(plan, model.day.window, now, baby.timezone) : [];
+  const likely =
+    model.view === 'day' && showsToday ? predictedLayout(prediction, model.day.window, now, baby.timezone) : null;
+  const predicted = predictedBesidePlan(likely, planned);
+  const showsPrediction = Boolean(predicted && (predicted.sleep.length || predicted.feeds.length || planned.length));
+  const predictionLine = showsToday ? predictionText(prediction, now, baby.timezone) : null;
   const [compare, setCompare] = useState(false);
   const [pitching, setPitching] = useState(false);
   const comparing = (view === 'day' || view === '24h') && compare && !insightsLocked;
@@ -281,7 +294,8 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
         ) : model.view === 'day' ? (
           <>
             {!comparing && <SummaryStrip items={daySummaryStrip(model.day.summary)} />}
-            {predictionLine && <PredictionLine text={predictionLine} plus={config.billingEnabled} />}
+            {predictionLine && <NoticeChips notices={[sleepNotice(predictionLine, config.billingEnabled)]} />}
+            {planView && <BedtimePlanLine view={planView} hiding={planHiding} plus={config.billingEnabled} />}
             {comparing ? (
               <ComparedTimelines
                 lanes={lanes}
@@ -303,6 +317,7 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
                   now={now}
                   nowFrac={model.nowFrac}
                   predicted={predicted}
+                  planned={planned}
                   feedDue={feedDue}
                   compact
                 />
@@ -318,6 +333,7 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
                 now={now}
                 nowFrac={model.nowFrac}
                 predicted={predicted}
+                planned={planned}
                 feedDue={feedDue}
               />
             )}
@@ -325,7 +341,9 @@ function TimelineContent({ family, baby }: Pick<ReadyState, 'family' | 'baby'>) 
               <View className="flex-row items-center gap-2">
                 {config.billingEnabled && <PlusBadge />}
                 <Text className="flex-1 font-sans text-caption text-ink-3">
-                  Dashed blocks show likely sleeps and feeds for the next few hours.
+                  {planned.length > 0
+                    ? 'Dashed blocks show the bedtime plan and likely feeds for the next few hours.'
+                    : 'Dashed blocks show likely sleeps and feeds for the next few hours.'}
                 </Text>
               </View>
             )}

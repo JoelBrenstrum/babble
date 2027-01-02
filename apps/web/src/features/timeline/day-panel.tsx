@@ -6,6 +6,7 @@ import {
   type DaySummary,
   type FeedDueMarker,
   type NightMarker,
+  type PlannedBlock,
   type PredictedItem,
   type TimelineLane,
   type TimelineModel,
@@ -49,6 +50,7 @@ export function DayPanel({
   units,
   timeZone,
   predicted = null,
+  planned = [],
   rhythm = [],
   usualBreast = null,
   currentLabel,
@@ -64,6 +66,7 @@ export function DayPanel({
   units: Units;
   timeZone: string;
   predicted?: { sleep: PredictedItem[]; feeds: PredictedItem[] } | null;
+  planned?: PlannedBlock[];
   rhythm?: TotalCard[];
   usualBreast?: UsualBreastTime | null;
   currentLabel?: string;
@@ -117,6 +120,7 @@ export function DayPanel({
                 nowFrac={nowFrac}
                 now={now}
                 predicted={predicted}
+                planned={planned}
                 feedDue={feedDue}
                 compact
               />
@@ -133,6 +137,7 @@ export function DayPanel({
             nowFrac={nowFrac}
             now={now}
             predicted={predicted}
+            planned={planned}
             feedDue={feedDue}
           />
         )}

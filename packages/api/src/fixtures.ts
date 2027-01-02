@@ -1,4 +1,6 @@
 import {
+  bedtimePlanView,
+  DEFAULT_WIND_DOWN_MINUTES,
   bucketByDay,
   dayKeyFor,
   dayLayout,
@@ -7,13 +9,17 @@ import {
   localInstant,
   shiftDay,
   statsReport,
+  planDay,
+  planMorning,
   summariseDay,
   summariseWeek,
   type BabyEvent,
+  type BedtimePlanView,
   type DayLayout,
   type EventOfType,
   type StatsReport,
   type WeekSummary,
+  withDay,
 } from '@babble/domain';
 import { DEFAULT_FAMILY_SETTINGS } from './families';
 import type { BabyRow, Family, FamilyMemberRow, InstanceSettings } from './types';
@@ -342,4 +348,118 @@ export function sampleStatsReport(now: Date): StatsReport {
     mergeGapMs: DEFAULT_FAMILY_SETTINGS.downtime_merge_threshold_sec * 1000,
     units: DEFAULT_FAMILY_SETTINGS.units,
   });
+}
+
+const PLAN_MINUTE_MS = 60_000;
+const planInstant = (time: string) => `2026-12-14T${time}:00.000Z`;
+
+interface PlanSample {
+  now: string;
+  wokeAt?: string;
+  napStartedAt?: string;
+  usualWake?: string;
+  slept?: { woke: string; naps: [string, string][]; bed?: string };
+  wakeWindowMinutes?: number;
+  learned?: boolean;
+}
+
+const BEDTIME_PLAN_SAMPLES = {
+  onTrack: { now: '15:00', wokeAt: '13:45' },
+  napOverdue: { now: '15:35', wokeAt: '13:45' },
+  napRunning: { now: '15:47', napStartedAt: '15:18' },
+  lateNap: {
+    now: '17:00',
+    wokeAt: '16:55',
+    slept: {
+      woke: '07:00',
+      naps: [
+        ['08:45', '09:30'],
+        ['11:10', '11:55'],
+        ['13:40', '14:25'],
+        ['16:10', '16:55'],
+      ],
+    },
+  },
+  offTarget: { now: '19:15', napStartedAt: '18:45' },
+  lastWakeWindow: { now: '18:50', wokeAt: '18:25' },
+  morning: { now: '08:05', wokeAt: '06:45' },
+  overnight: { now: '03:00', usualWake: '06:45' },
+  drifted: {
+    now: '15:00',
+    wokeAt: '13:55',
+    slept: {
+      woke: '06:20',
+      naps: [
+        ['08:15', '08:40'],
+        ['10:45', '11:30'],
+        ['13:25', '13:55'],
+      ],
+    },
+  },
+  dayOver: {
+    now: '21:00',
+    usualWake: '06:45',
+    slept: {
+      woke: '07:15',
+      naps: [
+        ['09:00', '09:50'],
+        ['11:40', '12:20'],
+        ['14:30', '16:00'],
+      ],
+      bed: '20:20',
+    },
+  },
+  typical: { now: '14:50', wakeWindowMinutes: 105, learned: false },
+} satisfies Record<string, PlanSample>;
+
+export type BedtimePlanSample = keyof typeof BEDTIME_PLAN_SAMPLES;
+
+export function sampleBedtimePlanView(sample: BedtimePlanSample): BedtimePlanView {
+  const {
+    now,
+    wokeAt,
+    napStartedAt,
+    usualWake,
+    slept,
+    wakeWindowMinutes = 95,
+    learned = true,
+  }: PlanSample = BEDTIME_PLAN_SAMPLES[sample];
+  const napMs = 45 * PLAN_MINUTE_MS;
+  const usual = {
+    wakeWindowMs: wakeWindowMinutes * PLAN_MINUTE_MS,
+    napMs,
+    napLengths: learned ? [napMs, napMs, napMs] : [],
+    learned,
+  };
+  const at = (time: string) => Date.parse(planInstant(time));
+  const state = napStartedAt
+    ? { kind: 'asleep' as const, since: at(napStartedAt) }
+    : wokeAt
+      ? { kind: 'awake' as const, since: at(wokeAt) }
+      : null;
+  const tonight = (time: string) => at(time) + (slept ? 24 * 60 * PLAN_MINUTE_MS : 0);
+  const ahead = usualWake
+    ? planMorning(tonight(usualWake), at(now), tonight('20:00'), usual)
+    : planDay(
+        state,
+        at(now),
+        at('20:00'),
+        usual,
+        DEFAULT_WIND_DOWN_MINUTES,
+        slept?.naps.map(([start, end]) => at(end) - at(start)),
+      );
+  const plan = slept
+    ? withDay(
+        ahead,
+        {
+          woke: at(slept.woke),
+          naps: slept.naps.map(([start, end]) => ({ start: at(start), end: at(end), asleepMs: at(end) - at(start) })),
+          bed: slept.bed ? at(slept.bed) : null,
+        },
+        at('06:45'),
+        at('20:00'),
+        usual,
+      )
+    : ahead;
+  return bedtimePlanView(plan, new Date(at(now)), { timeZone: 'UTC', name: sampleBaby.name })!;
 }
