@@ -105,7 +105,11 @@ export function useBedtimePlan(
         ? bedtimePlan(
             events,
             now,
-            { timeZone: baby.timezone, birthDate: baby.birth_date, night: nightSettingsFrom(settings) },
+            {
+              timeZone: baby.timezone,
+              birthDate: baby.birth_date,
+              night: nightSettingsFrom(settings),
+            },
             settings.wind_down_minutes,
           )
         : null,

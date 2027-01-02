@@ -1,17 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { forecastBedtime, likelyWakeAt, morningRange, stepsBackFromBedtime } from './bedtime-forecast';
+import {
+  forecastBedtime,
+  likelyWakeAt,
+  morningRange,
+  shortNapLimit,
+  stepsBackFromBedtime,
+  wakeWindowsFor,
+  type UsualSleep,
+} from './bedtime-forecast';
 
 const M = 60_000;
 const ms = (time: string) => Date.parse(`2026-10-05T${time}:00.000Z`);
 const clock = (at: number | null) => (at === null ? null : new Date(at).toISOString().slice(11, 16));
 const usual = { wakeWindowMs: 95 * M, napMs: 45 * M, napLengths: [45 * M, 45 * M, 45 * M] };
 const BED = ms('20:00');
-const forecast = (kind: 'awake' | 'asleep', since: string, now: string, habits = usual) => {
-  const result = forecastBedtime({ kind, since: ms(since) }, ms(now), BED, habits);
+const forecast = (
+  kind: 'awake' | 'asleep',
+  since: string,
+  now: string,
+  habits: UsualSleep = usual,
+  napMinutes: number[] = [],
+) => {
+  const result = forecastBedtime(
+    { kind, since: ms(since) },
+    ms(now),
+    BED,
+    habits,
+    napMinutes.map((minutes) => minutes * M),
+  );
   return {
     steps: result.steps.map((step) => `${step.kind} ${clock(step.at)}`),
     landing: clock(result.landing),
     drift: clock(result.drift),
+    untouched: result.untouched.map((step) => `${step.kind} ${clock(step.at)}`),
+    shifts: result.steps.map((step) => Math.round(step.shiftMs / M)),
     likelyWake: clock(result.likelyWake),
     wakeBy: clock(result.wakeBy),
   };
@@ -54,16 +76,17 @@ describe('forecastBedtime', () => {
     expect(forecast('awake', '14:05', '14:10')).toMatchObject({ landing: '20:20', drift: '20:20' });
   });
 
-  it('shortens the last nap to come back towards bedtime', () => {
-    const late = forecast('awake', '16:40', '16:45');
-    expect(late.drift).toBe('20:35');
-    expect(late.steps).toEqual(['asleep 18:15', 'awake 18:40', 'bedtime 20:15']);
+  it('brings a late day back only as far as the edge of the bedtime window', () => {
+    const late = forecast('awake', '16:55', '17:00', usual, [45, 45, 45, 45]);
+    expect(late.drift).toBe('20:50');
+    expect(late.landing).toBe('20:30');
+    expect(late.steps).toEqual(['asleep 18:30', 'awake 18:55', 'bedtime 20:30']);
   });
 
   it('stretches wake windows when bedtime would be early', () => {
     const early = forecast('awake', '17:45', '17:50');
     expect(early.drift).toBe('19:20');
-    expect(early.landing).toBe('19:35');
+    expect(early.landing).toBe('19:30');
   });
 
   it('plans fewer naps after a long one', () => {
@@ -94,6 +117,93 @@ describe('forecastBedtime', () => {
       const now = ms('15:00') + minute * M;
       const result = forecastBedtime({ kind: 'awake', since: ms('14:30') }, now, BED, usual);
       expect(result.steps.filter((step) => !step.late).every((step) => step.at >= now)).toBe(true);
+    }
+  });
+});
+
+describe('short naps', () => {
+  const shortened = (since: string, napMinutes: number[], bed = BED) => {
+    const now = ms(since) + 5 * M;
+    const result = forecastBedtime(
+      { kind: 'awake', since: ms(since) },
+      now,
+      bed,
+      usual,
+      napMinutes.map((minutes) => minutes * M),
+    );
+    return result.steps.filter((step) => step.kind === 'awake' && step.shiftMs < 0).length;
+  };
+
+  it('allows two in five naps, one in three or four, and none below that', () => {
+    expect([1, 2, 3, 4, 5, 6].map(shortNapLimit)).toEqual([0, 0, 1, 1, 2, 2]);
+  });
+
+  it('shortens one of five naps when the day runs late', () => {
+    expect(shortened('16:55', [45, 45, 45, 45])).toBe(1);
+  });
+
+  it('never plans one straight after another', () => {
+    expect(shortened('16:55', [45, 45, 45, 20])).toBe(0);
+    expect(shortened('16:55', [45, 45, 20, 45])).toBe(1);
+  });
+
+  it('counts the short naps already taken', () => {
+    expect(shortened('16:55', [20, 45, 20, 45])).toBe(0);
+    expect(shortened('16:55', [20, 45, 45])).toBe(0);
+  });
+
+  it('plans none on a day of one or two naps', () => {
+    expect(shortened('16:55', [45])).toBe(0);
+  });
+
+  it('keeps to the limits from any point in the day', () => {
+    for (let minute = 0; minute < 12 * 60; minute += 5) {
+      const since = ms('07:00') + minute * M;
+      const { steps } = forecastBedtime({ kind: 'awake', since }, since, BED, usual);
+      const naps = steps.filter((step) => step.kind === 'awake');
+      const short = naps.map((step) => step.shiftMs < 0);
+      expect(short.filter(Boolean).length).toBeLessThanOrEqual(shortNapLimit(naps.length));
+      expect(short.some((isShort, index) => isShort && short[index + 1])).toBe(false);
+    }
+  });
+});
+
+describe('her own wake windows', () => {
+  const windows = { byOrder: [100 * M, 105 * M, null, 110 * M, null], beforeBed: 116 * M };
+  const own = { ...usual, windows };
+
+  it('uses the one for each part of the day, and the overall one where there is none', () => {
+    expect(wakeWindowsFor(own, 4).map((length) => length / M)).toEqual([100, 105, 95, 110, 116]);
+  });
+
+  it('uses the overall one before bed until there are enough bedtimes', () => {
+    expect(wakeWindowsFor({ ...own, windows: { ...windows, beforeBed: null } }, 1).at(-1)).toBe(95 * M);
+  });
+
+  it('plans each step with the wake window for its place in the day', () => {
+    expect(forecast('awake', '07:00', '07:05', own).untouched.slice(0, 3)).toEqual([
+      'asleep 08:40',
+      'awake 09:25',
+      'asleep 11:10',
+    ]);
+    expect(forecast('awake', '18:05', '18:10', own, [45, 45, 45, 45]).steps).toEqual(['bedtime 20:00']);
+  });
+
+  it('stretches the later wake windows more', () => {
+    const { shifts, landing, drift } = forecast('awake', '15:05', '15:10', own, [45, 45]);
+    expect([drift, landing]).toEqual(['19:20', '19:30']);
+    expect(shifts[0]).toBeGreaterThan(0);
+    expect(shifts[2]).toBeGreaterThan(shifts[0]!);
+    expect(shifts[1]).toBe(0);
+  });
+});
+
+describe('wake windows', () => {
+  it('only ever stay the same or stretch', () => {
+    for (let minute = 0; minute < 12 * 60; minute += 5) {
+      const since = ms('07:00') + minute * M;
+      const { steps } = forecastBedtime({ kind: 'awake', since }, since, BED, usual);
+      expect(steps.filter((step) => step.kind !== 'awake').every((step) => step.shiftMs >= 0)).toBe(true);
     }
   });
 });

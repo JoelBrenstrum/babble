@@ -58,7 +58,7 @@ describe('sample bedtime plans', () => {
       'Ready for a nap · usual time was 3:20 pm / up 4:20 · nap 5:55 · up 6:40 · bed 8:15',
     );
     expect(summary('napRunning')).toBe('Likely awake around 4:05 pm / nap 5:40 · up 6:25 · bed 8:00');
-    expect(summary('lateNap')).toBe('Nap around 6:15 pm / Keeps bedtime near 8:15 pm, not 8:35 pm');
+    expect(summary('lateNap')).toBe('Nap around 6:30 pm / Keeps bedtime near 8:30 pm, not 8:50 pm');
     expect(summary('offTarget')).toContain('Bedtime looks later');
     expect(summary('overnight')).toBe('Up around 6:45 am / 6:15–7:15 am suits bedtime around 8:00 pm');
     expect(summary('lastWakeWindow')).toBe('Bed around 8:00 pm / Last stretch · 1h 10m to go');

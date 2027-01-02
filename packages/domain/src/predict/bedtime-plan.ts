@@ -3,17 +3,20 @@ import type { BabyEvent } from '../events/types';
 import { formatDuration } from '../format/duration';
 import { DEFAULT_NIGHT_END_MINUTES, DEFAULT_NIGHT_START_MINUTES } from '../format/time-of-day';
 import { ageInMonths } from '../growth/growth';
+import { insightDays, typicalWakeWindows, wakeWindows as loggedWakeWindows, weekSplit } from '../stats/insights';
 import { median } from '../stats/maths';
 import { HOUR_MS, MINUTE_MS, MINUTES_PER_DAY } from '../time/constants';
 import { dayKeyFor, formatTimeOfDay, localInstant, minutesOfDay, shiftDay } from '../time/local-time';
-import { isWithinNight, type NightSettings } from '../time/night';
+import { isWithinNight, nightEndOffsetMinutes, type NightSettings } from '../time/night';
 import { fractionOf, type TimeWindow } from '../time/windows';
 import { priorsForAge } from './age-priors';
+import { daySleeps, idealDay, isNightSleep, pairInOrder, sleepSpans, type DaySleeps } from './bedtime-day';
 import {
   BEDTIME_FLEX_MS,
   forecastBedtime,
   isStale,
   morningRange,
+  wakeWindowFor,
   stepsBackFromBedtime,
   type BedtimeStepKind,
   type Forecast,
@@ -42,14 +45,32 @@ export interface TypicalDay extends UsualSleep {
 export interface BedtimeStep {
   kind: BedtimeStepKind;
   at: string;
-  ideal: string;
+  ideal: string | null;
   late: boolean;
+  shiftMs: number;
+}
+
+export interface PastNap {
+  startedAt: string;
+  endedAt: string | null;
+  asleepMs: number;
+  ideal: { start: string; end: string } | null;
+}
+
+export interface PlannedDay {
+  bedtime: string;
+  woke: { at: string; ideal: string } | null;
+  naps: PastNap[];
+  bed: { at: string; ideal: string } | null;
+  napCount: number;
+  idealNapCount: number;
 }
 
 export interface BedtimePlan {
   phase: 'day' | 'night';
   wakeWindowMs: number;
   napMs: number;
+  windowRange: { first: number; last: number };
   learned: boolean;
   bedtime: string;
   landing: string;
@@ -60,7 +81,9 @@ export interface BedtimePlan {
   wakeBy: string | null;
   wakeFrom: string | null;
   steps: BedtimeStep[];
+  untouched: BedtimeStep[] | null;
   windDownMs: number;
+  day: PlannedDay | null;
 }
 
 export type BedtimeRowKind = 'nap' | 'up' | 'bed' | 'napping';
@@ -92,8 +115,10 @@ export interface BedtimePlanView {
   summary: { kind: BedtimeRowKind; late: boolean; title: string; sub: string };
   timeline: { late: boolean; title: string; sub: string };
   rows: BedtimePlanRow[];
+  unchanged: { outlook: BedtimePlanView['outlook']; rows: BedtimePlanRow[] } | null;
   basis: string;
   typical: boolean;
+  past: { title: string; rows: BedtimePlanRow[]; note: string | null } | null;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -105,6 +130,10 @@ function rounded(ms: number): number {
 function offsetFrom(minutes: number, reference: number): number {
   const half = MINUTES_PER_DAY / 2;
   return ((((minutes - reference + half) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY) - half;
+}
+
+function middleOfNight(night: NightSettings): number {
+  return Math.floor((night.nightStartMinutes + nightEndOffsetMinutes(night)) / 2) % MINUTES_PER_DAY;
 }
 
 export function typicalDay(
@@ -120,16 +149,16 @@ export function typicalDay(
     // A wake in the last hours of the night is the morning wake-up, which starts the first wake window.
     .filter((sample) => !(atNight(sample.at) && atNight(sample.at + MORNING_LEAD_MS)))
     .map((sample) => sample.value);
-  const isNightSleep = (sample: { at: number; value: number }) =>
-    atNight(sample.at) || atNight(sample.at + sample.value / 2);
-  const napSamples = rhythm.sleepLength.filter((sample) => !isNightSleep(sample));
+  const sleptAtNight = ({ at, value }: { at: number; value: number }) =>
+    isNightSleep({ start: at, end: at + value }, atNight);
+  const napSamples = rhythm.sleepLength.filter((sample) => !sleptAtNight(sample));
   const naps = napSamples.map((sample) => sample.value);
   const napDays = new Set(napSamples.map((sample) => dayKeyFor(iso(sample.at), timeZone, 0)));
   const mornings = new Map<string, number>();
   for (const sample of rhythm.sleepLength) {
     const end = new Date(sample.at + sample.value);
     const offset = offsetFrom(minutesOfDay(end, timeZone), night.nightEndMinutes);
-    if (!isNightSleep(sample) || offset * MINUTE_MS < -MORNING_LEAD_MS || offset * MINUTE_MS > LIE_IN_MS) continue;
+    if (!sleptAtNight(sample) || offset * MINUTE_MS < -MORNING_LEAD_MS || offset * MINUTE_MS > LIE_IN_MS) continue;
     const day = dayKeyFor(end.toISOString(), timeZone, 0);
     mornings.set(day, Math.max(offset, mornings.get(day) ?? offset));
   }
@@ -137,11 +166,17 @@ export function typicalDay(
   const wakeWindowMs = learned ? median(wakeWindows) : (priors?.wakeToSleep.mid ?? null);
   const napMs = learned ? median(naps) : (priors?.sleepLength.mid ?? null);
   if (wakeWindowMs === null || napMs === null) return null;
+  // Starting the day in the middle of the night keeps an early wake-up in the same day as the naps after it.
+  const dayStartMinutes = middleOfNight(night);
+  const { recent } = weekSplit(insightDays(dayKeyFor(now.toISOString(), timeZone, dayStartMinutes)));
+  const sleeps = sleepSpans(events, now).map(({ start, end }) => ({ start, end: end ?? now.getTime() }));
+  const windows = typicalWakeWindows(loggedWakeWindows(sleeps, { timeZone, dayStartMinutes, ...night }), recent);
   const morningOffset = mornings.size >= MIN_SAMPLES ? median([...mornings.values()])! : 0;
   return {
     wakeWindowMs: rounded(wakeWindowMs),
     napMs: rounded(napMs),
     napLengths: learned ? naps : [],
+    windows: learned ? windows : null,
     morningMinutes: night.nightEndMinutes + Math.round(morningOffset),
     learned,
   };
@@ -169,11 +204,13 @@ export function planDay(
   bedtimeMs: number,
   usual: UsualSleep & { learned: boolean },
   windDownMinutes: number = DEFAULT_WIND_DOWN_MINUTES,
+  napsSoFar?: readonly number[],
 ): BedtimePlan {
   const known = state !== null && !isStale(state, nowMs, usual) ? state : null;
-  const forecast: Forecast = known
-    ? forecastBedtime(known, nowMs, bedtimeMs, usual)
+  const forecast: Omit<Forecast, 'untouched'> & { untouched: ForecastStep[] | null } = known
+    ? forecastBedtime(known, nowMs, bedtimeMs, usual, napsSoFar)
     : {
+        untouched: null,
         steps: stepsBackFromBedtime({ bedtimeMs, nowMs, ...usual }),
         landing: bedtimeMs,
         drift: bedtimeMs,
@@ -184,6 +221,7 @@ export function planDay(
     phase: 'day',
     wakeWindowMs: usual.wakeWindowMs,
     napMs: usual.napMs,
+    windowRange: { first: wakeWindowFor(usual, 1, false), last: wakeWindowFor(usual, 1, true) },
     learned: usual.learned,
     bedtime: iso(bedtimeMs),
     landing: iso(forecast.landing),
@@ -194,7 +232,9 @@ export function planDay(
     wakeBy: isoOrNull(forecast.wakeBy),
     wakeFrom: null,
     steps: toSteps(forecast.steps),
+    untouched: forecast.untouched && toSteps(forecast.untouched),
     windDownMs: windDownMinutes * MINUTE_MS,
+    day: null,
   };
 }
 
@@ -208,17 +248,74 @@ export function planMorning(
   const likely = Math.max(nowMs, rounded(usualWakeMs));
   const range = morningRange(likely, bedtimeMs, usual);
   const ideal = (range.from + range.to) / 2;
-  const wake = Math.max(nowMs, likely > range.to ? ideal : likely);
+  const wake = Math.max(nowMs, Math.min(likely, range.to));
   const day = planDay({ kind: 'awake', since: wake }, wake, bedtimeMs, usual, windDownMinutes);
-  const drift = forecastBedtime({ kind: 'awake', since: likely }, likely, bedtimeMs, usual).drift;
+  const natural = forecastBedtime({ kind: 'awake', since: likely }, likely, bedtimeMs, usual);
+  const upAt = (at: number): BedtimeStep => ({
+    kind: 'awake',
+    at: iso(at),
+    ideal: iso(ideal),
+    late: false,
+    shiftMs: 0,
+  });
   return {
     ...day,
     phase: 'night',
-    drift: iso(drift),
+    drift: iso(natural.drift),
     likelyWake: iso(likely),
     wakeFrom: iso(range.from),
     wakeBy: range.to > nowMs ? iso(range.to) : null,
-    steps: [{ kind: 'awake', at: iso(wake), ideal: iso(ideal), late: false }, ...day.steps],
+    steps: [upAt(wake), ...day.steps],
+    untouched: [upAt(likely), ...toSteps(natural.untouched)],
+  };
+}
+
+export function withDay(
+  plan: BedtimePlan,
+  sleeps: DaySleeps,
+  usualWakeMs: number,
+  bedtimeMs: number,
+  usual: UsualSleep,
+): BedtimePlan {
+  if (sleeps.woke === null && sleeps.bed === null && sleeps.naps.length === 0) return plan;
+  const ideal = idealDay(usualWakeMs, bedtimeMs, usual);
+  const compare = (planned: readonly BedtimeStep[]) => {
+    const ahead = plan.phase === 'night' ? [] : planned.filter((step) => step.kind === 'asleep');
+    const starts = [...sleeps.naps.map((nap) => nap.start), ...ahead.map((step) => Date.parse(step.at))];
+    const slots = pairInOrder(
+      starts,
+      ideal.naps.map((nap) => nap.start),
+    ).map((slot) => (slot === null ? null : ideal.naps[slot]!));
+    let nap = sleeps.naps.length - 1;
+    const steps = planned.map((step): BedtimeStep => {
+      if (plan.phase === 'night' || step.kind === 'bedtime') return step;
+      if (step.kind === 'asleep') nap += 1;
+      const slot = slots[nap];
+      return { ...step, ideal: slot ? iso(step.kind === 'asleep' ? slot.start : slot.end) : null };
+    });
+    return { slots, steps };
+  };
+  const { slots, steps } = compare(plan.steps);
+  return {
+    ...plan,
+    steps,
+    untouched: plan.untouched && compare(plan.untouched).steps,
+    day: {
+      bedtime: iso(bedtimeMs),
+      woke: sleeps.woke === null ? null : { at: iso(sleeps.woke), ideal: iso(ideal.wake) },
+      naps: sleeps.naps.map(({ start, end, asleepMs }, index) => {
+        const slot = slots[index];
+        return {
+          startedAt: iso(start),
+          endedAt: isoOrNull(end),
+          asleepMs,
+          ideal: slot ? { start: iso(slot.start), end: iso(slot.end) } : null,
+        };
+      }),
+      bed: sleeps.bed === null ? null : { at: iso(sleeps.bed), ideal: iso(ideal.bed) },
+      napCount: slots.length,
+      idealNapCount: ideal.naps.length,
+    },
   };
 }
 
@@ -239,7 +336,44 @@ export function bedtimePlan(
   if (!usual) return null;
 
   const nowMs = now.getTime();
-  const todayKey = dayKeyFor(now.toISOString(), timeZone, 0);
+  const atNight = (at: number) => isWithinNight(new Date(at), { timeZone, ...night });
+  const state = sleepState(events, now);
+  const spans = sleepSpans(events, now);
+  const dayUpTo = (bedtimeMs: number, over: boolean) => {
+    const bedKey = dayKeyFor(iso(bedtimeMs), timeZone, 0);
+    const sameDay = localInstant(bedKey, night.nightEndMinutes, timeZone).getTime();
+    const morningKey = sameDay < bedtimeMs ? bedKey : shiftDay(bedKey, -1);
+    const morningMs = localInstant(morningKey, night.nightEndMinutes, timeZone).getTime();
+    return {
+      sleeps: daySleeps(spans, { morningMs, bedtimeMs, isNight: atNight, over }),
+      usualWakeMs: localInstant(morningKey, usual.morningMinutes, timeZone).getTime(),
+    };
+  };
+
+  const next = nextBedtime(state, nowMs, { timeZone, night, atNight, morningMinutes: usual.morningMinutes });
+  if (next.wakeMs === null) {
+    const { sleeps, usualWakeMs } = dayUpTo(next.bedtimeMs, false);
+    const napsSoFar = sleeps.naps.flatMap((nap) => (nap.end === null ? [] : [nap.asleepMs]));
+    const plan = planDay(state, nowMs, next.bedtimeMs, usual, windDownMinutes, napsSoFar);
+    return withDay(plan, sleeps, usualWakeMs, next.bedtimeMs, usual);
+  }
+  const before = localInstant(
+    shiftDay(dayKeyFor(iso(next.bedtimeMs), timeZone, 0), -1),
+    night.nightStartMinutes,
+    timeZone,
+  ).getTime();
+  const { sleeps, usualWakeMs } = dayUpTo(before, true);
+  const plan = planMorning(next.wakeMs, nowMs, next.bedtimeMs, usual, windDownMinutes);
+  return withDay(plan, sleeps, usualWakeMs, before, usual);
+}
+
+function nextBedtime(
+  state: SleepState,
+  nowMs: number,
+  options: { timeZone: string; night: NightSettings; atNight: (at: number) => boolean; morningMinutes: number },
+): { bedtimeMs: number; wakeMs: number | null } {
+  const { timeZone, night, atNight, morningMinutes } = options;
+  const todayKey = dayKeyFor(iso(nowMs), timeZone, 0);
   const nextAt = (minutes: number, after: number) => {
     const key = dayKeyFor(iso(after), timeZone, 0);
     const today = localInstant(key, minutes, timeZone).getTime();
@@ -252,23 +386,20 @@ export function bedtimePlan(
       : localInstant(shiftDay(todayKey, -1), night.nightStartMinutes, timeZone).getTime();
   const nextStart = nextAt(night.nightStartMinutes, nowMs);
   const nextEnd = nextAt(night.nightEndMinutes, nowMs);
-  const atNight = (at: number) => isWithinNight(new Date(at), { timeZone, ...night });
-  const state = sleepState(events, now);
 
   if (state?.kind === 'asleep') {
     const forTheNight = atNight(nowMs) || atNight(state.since) || state.since >= nextStart - BEDTIME_FLEX_MS;
-    if (!forTheNight) return planDay(state, nowMs, nextStart, usual, windDownMinutes);
+    if (!forTheNight) return { bedtimeMs: nextStart, wakeMs: null };
   } else if (!atNight(nowMs) || nextEnd - nowMs <= MORNING_LEAD_MS) {
-    return planDay(state, nowMs, nextStart, usual, windDownMinutes);
+    return { bedtimeMs: nextStart, wakeMs: null };
   } else if (state && state.since <= lastStart && nowMs - lastStart < LATE_EVENING_MS) {
-    return planDay(state, nowMs, lastStart, usual, windDownMinutes);
+    return { bedtimeMs: lastStart, wakeMs: null };
   }
 
   const sleepingIn = !atNight(nowMs) && nextStart - nowMs > BEDTIME_FLEX_MS;
-  if (sleepingIn) return planMorning(nowMs, nowMs, nextStart, usual, windDownMinutes);
-  const wakeMs = localInstant(dayKeyFor(iso(nextEnd), timeZone, 0), usual.morningMinutes, timeZone).getTime();
-  const bedtimeMs = nextAt(night.nightStartMinutes, Math.max(wakeMs, nextEnd));
-  return planMorning(wakeMs, nowMs, bedtimeMs, usual, windDownMinutes);
+  if (sleepingIn) return { bedtimeMs: nextStart, wakeMs: nowMs };
+  const wakeMs = localInstant(dayKeyFor(iso(nextEnd), timeZone, 0), morningMinutes, timeZone).getTime();
+  return { bedtimeMs: nextAt(night.nightStartMinutes, Math.max(wakeMs, nextEnd)), wakeMs };
 }
 
 export function planHiddenUntil(plan: BedtimePlan, now: Date, timeZone: string, nightEndMinutes: number): string {
@@ -298,6 +429,7 @@ export function windDownText(plan: BedtimePlan | null, now: Date, timeZone: stri
 
 const CHAIN_LIMIT = 4;
 const IDEAL_SLACK_MS = 10 * MINUTE_MS;
+const CHANGE_SHOWN_MS = 2.5 * MINUTE_MS;
 
 const ROW_KINDS: Record<BedtimeStepKind, BedtimeRowKind> = { asleep: 'nap', awake: 'up', bedtime: 'bed' };
 const ROW_TITLES: Record<BedtimeRowKind, string> = {
@@ -308,6 +440,7 @@ const ROW_TITLES: Record<BedtimeRowKind, string> = {
 };
 const SHORT_NAMES: Record<BedtimeStepKind, string> = { asleep: 'nap', awake: 'up', bedtime: 'bed' };
 
+const isOff = (ms: number) => Math.abs(ms) >= IDEAL_SLACK_MS;
 const short = (ms: number) => formatDuration(ms, { seconds: false });
 const withoutPeriod = (time: string) => time.slice(0, -3);
 
@@ -334,17 +467,26 @@ export function bedtimePlanView(
   const tomorrow = localDay(plan.bedtime) > localDay(now.toISOString());
   const day = tomorrow ? 'tomorrow' : 'today';
 
+  const napsIn = (steps: readonly BedtimeStep[]) => steps.filter((step) => step.kind === 'asleep').length;
+  const napsNote = () => {
+    const difference = napsIn(plan.steps) - napsIn(plan.untouched ?? plan.steps);
+    if (difference === 0) return 'These times';
+    const count = Math.abs(difference) === 1 ? 'One nap' : `${Math.abs(difference)} naps`;
+    return `${count} ${difference > 0 ? 'more' : 'fewer'} and these times`;
+  };
+
   const outlook = misses
     ? `Bedtime looks ${missedBy(plan.landing) > 0 ? 'later' : 'earlier'} ${day}, around ${landing}`
     : drifts
-      ? `Heading for bedtime around ${drift}. These times bring it back to around ${landing}`
+      ? `Heading for bedtime around ${drift}. ${napsNote()} bring it back to around ${landing}`
       : `On track for bedtime around ${landing}`;
 
   const focus = plan.steps[0]!;
   const after = plan.steps.slice(1);
   const focusMs = Date.parse(focus.at);
   const anyTime = focusMs - nowMs < MINUTE_MS;
-  const trimmedWake = focus.kind === 'awake' && plan.likelyWake !== null && focusMs < Date.parse(plan.likelyWake);
+  const trimmedWake =
+    focus.kind === 'awake' && plan.likelyWake !== null && Date.parse(plan.likelyWake) - focusMs >= ROUND_TO_MS;
 
   const wakeHint = (): string | null => {
     if (trimmedWake) {
@@ -366,13 +508,14 @@ export function bedtimePlanView(
   };
 
   const idealNote = (step: BedtimeStep): string | null =>
-    Math.abs(Date.parse(step.at) - Date.parse(step.ideal)) >= IDEAL_SLACK_MS ? `Ideal is ${clock(step.ideal)}` : null;
+    step.ideal && isOff(Date.parse(step.at) - Date.parse(step.ideal)) ? `Ideal is ${clock(step.ideal)}` : null;
 
-  const shortNapNote = (step: BedtimeStep, index: number): string | null => {
-    const before = plan.steps[index - 1];
-    if (step.kind !== 'awake' || !before || before.late) return null;
-    const length = Date.parse(step.at) - Date.parse(before.at);
-    return plan.napMs - length >= IDEAL_SLACK_MS ? `A shorter nap, about ${short(length)}` : null;
+  const changeNote = (step: BedtimeStep, index: number): string | null => {
+    if (step.late || Math.abs(step.shiftMs) < CHANGE_SHOWN_MS) return null;
+    if (step.kind === 'awake') {
+      return index === 0 ? null : `A shorter nap, about ${short(rounded(plan.napMs + step.shiftMs))}`;
+    }
+    return `Awake about ${short(rounded(step.shiftMs))} longer than usual`;
   };
 
   const rows: BedtimePlanRow[] = plan.steps.map((step, index) => {
@@ -392,17 +535,20 @@ export function bedtimePlanView(
       time: clock(step.at),
       status: step.late ? 'late' : first ? 'next' : null,
       tag: step.late ? `${short(-away)} past` : first ? (away < MINUTE_MS ? 'any time' : `in ${short(away)}`) : null,
-      hint: [first ? hintFor(step) : shortNapNote(step, index), idealNote(step)].filter(Boolean).join(' · ') || null,
+      hint: [first && hintFor(step), changeNote(step, index), idealNote(step)].filter(Boolean).join(' · ') || null,
     };
   });
   if (plan.napStartedAt) {
+    const nap = plan.day?.naps.at(-1);
+    const ideal = nap?.ideal?.start;
+    const startIsOff = ideal && isOff(Date.parse(nap.startedAt) - Date.parse(ideal));
     rows.unshift({
       kind: 'napping',
       title: ROW_TITLES.napping,
       time: short(Math.max(0, nowMs - Date.parse(plan.napStartedAt))),
       status: 'running',
       tag: null,
-      hint: `Since ${clock(plan.napStartedAt)}`,
+      hint: `Since ${clock(plan.napStartedAt)}${startIsOff ? ` · Ideal was ${clock(ideal)}` : ''}`,
     });
   }
 
@@ -456,7 +602,11 @@ export function bedtimePlanView(
       ? 'Ready for a nap'
       : 'Planned';
 
-  const usual = `${short(plan.wakeWindowMs)} wake windows and ${short(plan.napMs)} naps`;
+  const { first, last } = plan.windowRange;
+  const windows = isOff(last - first)
+    ? `wake windows from ${short(first)} in the morning to ${short(last)} before bed`
+    : `${short(plan.wakeWindowMs)} wake windows`;
+  const usual = `${windows} and ${short(plan.napMs)} naps`;
   return {
     night,
     bedtimeLabel: tomorrow ? 'Bedtime tomorrow' : 'Bedtime tonight',
@@ -466,10 +616,84 @@ export function bedtimePlanView(
     summary: { kind: ROW_KINDS[focus.kind], late: focus.late || offTarget, title, sub },
     timeline: { late: focus.late || offTarget, title: timelineTitle, sub: timelineSub },
     rows,
+    unchanged: unchangedView(plan, now, baby),
     basis: plan.learned
       ? `A guide, not a rule. Based on ${usual}, the usual over the last 7 days, and it moves as the day does.`
       : `Using typical times for this age: ${usual}. It switches to ${baby.name}'s own once a few days of sleep are logged.`,
     typical: !plan.learned,
+    past: pastView(plan, now, baby.timeZone),
+  };
+}
+
+function unchangedView(
+  plan: BedtimePlan,
+  now: Date,
+  baby: { timeZone: string; name: string },
+): BedtimePlanView['unchanged'] {
+  if (!plan.untouched) return null;
+  const asIs = { ...plan, steps: plan.untouched, landing: plan.drift, untouched: null, wakeBy: null, wakeFrom: null };
+  const { rows } = bedtimePlanView(asIs, now, baby)!;
+  const offTarget = Math.abs(Date.parse(plan.drift) - Date.parse(plan.bedtime)) > BEDTIME_FLEX_MS;
+  const at = formatTimeOfDay(plan.drift, baby.timeZone);
+  return {
+    rows,
+    outlook: {
+      offTarget,
+      text: offTarget
+        ? `If nothing changes, bedtime lands around ${at}`
+        : `No changes needed. Bedtime lands around ${at}`,
+    },
+  };
+}
+
+function pastView(plan: BedtimePlan, now: Date, timeZone: string): BedtimePlanView['past'] {
+  const { day } = plan;
+  if (!day) return null;
+  const clock = (at: string) => formatTimeOfDay(at, timeZone);
+  const between = (start: string, end: string) => `${withoutPeriod(clock(start))}–${clock(end)}`;
+  const gap = (from: string, to: string) => Date.parse(to) - Date.parse(from);
+  const drift = (ideal: string, actual: string) => {
+    const ms = gap(ideal, actual);
+    return isOff(ms) ? `${short(Math.abs(ms))} ${ms > 0 ? 'late' : 'early'}` : 'on time';
+  };
+  const moment = (kind: BedtimeRowKind, title: string, { at, ideal }: { at: string; ideal: string }) => ({
+    kind,
+    title,
+    time: clock(at),
+    status: null,
+    tag: drift(ideal, at),
+    hint: `Ideal ${clock(ideal)}`,
+  });
+
+  const rows: BedtimePlanRow[] = day.naps.flatMap(({ startedAt, endedAt, asleepMs: slept, ideal }) => {
+    if (!endedAt) return [];
+    const extra = ideal ? slept - gap(ideal.start, ideal.end) : 0;
+    const length = isOff(extra)
+      ? `Slept ${short(slept)}, ${short(Math.abs(extra))} ${extra > 0 ? 'longer' : 'shorter'} than ideal`
+      : `Slept ${short(slept)}`;
+    return {
+      kind: 'nap' as const,
+      title: ideal ? 'Nap' : 'Extra nap',
+      time: between(startedAt, endedAt),
+      status: null,
+      tag: ideal && drift(ideal.start, startedAt),
+      hint: ideal ? `Ideal ${between(ideal.start, ideal.end)} · ${length}` : length,
+    };
+  });
+  if (day.woke) rows.unshift(moment('up', 'Woke up', day.woke));
+  if (day.bed) rows.push(moment('bed', ROW_TITLES.bed, day.bed));
+  if (rows.length === 0) return null;
+
+  const over = plan.phase === 'night';
+  const today = dayKeyFor(day.bedtime, timeZone, 0) === dayKeyFor(now.toISOString(), timeZone, 0);
+  const naps = (count: number) => `${count} ${count === 1 ? 'nap' : 'naps'}`;
+  const differs = day.woke !== null && day.napCount !== day.idealNapCount;
+  return {
+    title: over ? `How ${today ? 'today' : 'yesterday'} went` : 'The day so far',
+    rows,
+    note: differs
+      ? `${over ? `${naps(day.napCount)} in all` : `Looks like ${naps(day.napCount)} today`}. The ideal day has ${day.idealNapCount}.`
+      : null,
   };
 }
 

@@ -83,6 +83,34 @@ describe('BedtimePlanSummary', () => {
     expect(screen.getByText('Sleeping until 4:35 pm still fits bedtime by 8:30 pm')).toBeTruthy();
   });
 
+  it('lists the naps so far beside their ideal times', async () => {
+    await renderSummary('drifted');
+    await openPlan();
+    expect(screen.getByText('The day so far')).toBeTruthy();
+    expect(screen.getByText('Woke up')).toBeTruthy();
+    expect(screen.getByText('Ideal 6:45 am')).toBeTruthy();
+    expect(screen.getAllByText('Nap')).toHaveLength(3);
+  });
+
+  it('switches to where the day ends up with no changes', async () => {
+    await renderSummary('lateNap');
+    await openPlan();
+    await fireEvent.press(screen.getByRole('radio', { name: 'No changes' }));
+    expect(screen.getByText('If nothing changes, bedtime lands around 8:50 pm')).toBeTruthy();
+    expect(screen.queryByText('Aim for these times')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await openPlan();
+    expect(screen.getByText('Aim for these times')).toBeTruthy();
+  });
+
+  it('looks back on the day once she is down for the night', async () => {
+    await renderSummary('dayOver');
+    await openPlan();
+    expect(screen.getByText('How today went')).toBeTruthy();
+    expect(screen.getByText('3 naps in all. The ideal day has 5.')).toBeTruthy();
+  });
+
   it('explains when the times are typical for the age', async () => {
     await renderSummary('typical');
     await openPlan();

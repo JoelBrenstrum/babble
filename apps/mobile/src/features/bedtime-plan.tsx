@@ -16,6 +16,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { DetailSheet, DetailSheetLabel } from '@/components/detail-sheet';
+import { Segmented } from '@/components/segmented';
 import { StatusMessage } from '@/components/status-message';
 import { PlusBadge } from '@/components/plus';
 import { useTokenColor } from '@/lib/theme';
@@ -47,8 +48,8 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
         <View className="flex-row items-center gap-2">
           <Text className={`flex-1 text-body ${weight} ${accent ?? 'text-ink'}`}>{row.title}</Text>
           {row.tag && (
-            <View className="h-6 justify-center rounded-full bg-raised px-2">
-              <Text className={`font-bold text-caption ${accent ?? 'text-ink'}`}>{row.tag}</Text>
+            <View className={`h-6 justify-center rounded-full px-2 ${accent ? 'bg-raised' : 'bg-surface'}`}>
+              <Text className={`font-bold text-caption ${accent ?? 'text-ink-2'}`}>{row.tag}</Text>
             </View>
           )}
           <Text
@@ -62,6 +63,55 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
         )}
       </View>
     </View>
+  );
+}
+
+function PlanRows({ rows }: { rows: readonly BedtimePlanRow[] }) {
+  return (
+    <View className="gap-0.5">
+      {rows.map((row) => (
+        <PlanRow key={`${row.kind} ${row.time}`} row={row} />
+      ))}
+    </View>
+  );
+}
+
+function PastRows({ past }: { past: NonNullable<BedtimePlanView['past']> }) {
+  return (
+    <>
+      <DetailSheetLabel>{past.title}</DetailSheetLabel>
+      <PlanRows rows={past.rows} />
+      {past.note && <Text className="px-3 font-sans text-meta text-ink-2">{past.note}</Text>}
+    </>
+  );
+}
+
+function PlanBody({ view }: { view: BedtimePlanView }) {
+  const [showUnchanged, setShowUnchanged] = useState(false);
+  const unchanged = showUnchanged ? view.unchanged : null;
+  const shown = unchanged ?? view;
+  return (
+    <>
+      {view.unchanged && (
+        <Segmented<'aim' | 'unchanged'>
+          value={unchanged ? 'unchanged' : 'aim'}
+          onChange={(choice) => setShowUnchanged(choice === 'unchanged')}
+          options={[
+            { value: 'aim', label: 'Aim for bedtime' },
+            { value: 'unchanged', label: 'No changes' },
+          ]}
+        />
+      )}
+      <View className={`rounded-tile px-3 py-2.5 ${shown.outlook.offTarget ? 'bg-caution-soft' : 'bg-sleep-soft'}`}>
+        <Text className={`font-semibold text-body ${shown.outlook.offTarget ? 'text-on-caution' : 'text-on-sleep'}`}>
+          {shown.outlook.text}
+        </Text>
+      </View>
+      {view.past && !view.night && <PastRows past={view.past} />}
+      <DetailSheetLabel>{unchanged ? 'If nothing changes' : 'Aim for these times'}</DetailSheetLabel>
+      <PlanRows rows={shown.rows} />
+      {view.past && view.night && <PastRows past={view.past} />}
+    </>
   );
 }
 
@@ -106,17 +156,7 @@ function BedtimePlanSheet({
           <Text className="font-semibold text-label text-ink">Change</Text>
         </View>
       </Pressable>
-      <View className={`rounded-tile px-3 py-2.5 ${view.outlook.offTarget ? 'bg-caution-soft' : 'bg-sleep-soft'}`}>
-        <Text className={`font-semibold text-body ${view.outlook.offTarget ? 'text-on-caution' : 'text-on-sleep'}`}>
-          {view.outlook.text}
-        </Text>
-      </View>
-      <DetailSheetLabel>Aim for these times</DetailSheetLabel>
-      <View className="gap-0.5">
-        {view.rows.map((row) => (
-          <PlanRow key={`${row.kind} ${row.time}`} row={row} />
-        ))}
-      </View>
+      <PlanBody view={view} />
       <View className={`flex-row items-start gap-2 rounded-tile px-3 py-2.5 ${view.typical ? 'bg-surface' : ''}`}>
         <BasisIcon size={15} color={muted} strokeWidth={2.5} style={{ marginTop: 2 }} />
         <Text className="flex-1 font-sans text-meta text-ink-2">{view.basis}</Text>

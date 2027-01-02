@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DetailSheet, DetailSheetLabel } from '#/components/ui/detail-sheet';
+import { Segmented } from '#/components/ui/segmented';
 import { StatusMessage } from '#/components/ui/status';
 import { PlusBadge } from '#/features/plus-dialog';
 import { cn } from '#/lib/cn';
@@ -66,8 +67,9 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
           {row.tag && (
             <span
               className={cn(
-                'tabular inline-flex h-6 shrink-0 items-center rounded-full bg-raised px-2 text-caption font-bold',
-                accent,
+                'tabular inline-flex h-6 shrink-0 items-center rounded-full px-2 text-caption font-bold',
+                accent ?? 'text-ink-2',
+                accent ? 'bg-raised' : 'bg-surface',
               )}
             >
               {row.tag}
@@ -86,6 +88,59 @@ function PlanRow({ row }: { row: BedtimePlanRow }) {
         {row.hint && <span className={cn('text-meta', late ? 'text-on-caution' : 'text-ink-2')}>{row.hint}</span>}
       </span>
     </li>
+  );
+}
+
+function PlanRows({ label, rows }: { label: string; rows: readonly BedtimePlanRow[] }) {
+  return (
+    <ol aria-label={label} className="flex flex-col gap-0.5">
+      {rows.map((row) => (
+        <PlanRow key={`${row.kind} ${row.time}`} row={row} />
+      ))}
+    </ol>
+  );
+}
+
+function PastRows({ past }: { past: NonNullable<BedtimePlanView['past']> }) {
+  return (
+    <>
+      <DetailSheetLabel>{past.title}</DetailSheetLabel>
+      <PlanRows label={past.title} rows={past.rows} />
+      {past.note && <p className="px-3 text-meta text-ink-2">{past.note}</p>}
+    </>
+  );
+}
+
+function PlanBody({ view }: { view: BedtimePlanView }) {
+  const [showUnchanged, setShowUnchanged] = useState(false);
+  const unchanged = showUnchanged ? view.unchanged : null;
+  const shown = unchanged ?? view;
+  return (
+    <>
+      {view.unchanged && (
+        <Segmented<'aim' | 'unchanged'>
+          label="What to show"
+          value={unchanged ? 'unchanged' : 'aim'}
+          onChange={(choice) => setShowUnchanged(choice === 'unchanged')}
+          options={[
+            { value: 'aim', label: 'Aim for bedtime' },
+            { value: 'unchanged', label: 'No changes' },
+          ]}
+        />
+      )}
+      <p
+        className={cn(
+          'tabular rounded-tile px-3 py-2.5 text-body font-semibold',
+          shown.outlook.offTarget ? 'bg-caution-soft text-on-caution' : 'bg-sleep-soft text-on-sleep',
+        )}
+      >
+        {shown.outlook.text}
+      </p>
+      {view.past && !view.night && <PastRows past={view.past} />}
+      <DetailSheetLabel>{unchanged ? 'If nothing changes' : 'Aim for these times'}</DetailSheetLabel>
+      <PlanRows label="Steps to bedtime" rows={shown.rows} />
+      {view.past && view.night && <PastRows past={view.past} />}
+    </>
   );
 }
 
@@ -121,20 +176,7 @@ function BedtimePlanSheet({
           Change
         </span>
       </Link>
-      <p
-        className={cn(
-          'tabular rounded-tile px-3 py-2.5 text-body font-semibold',
-          view.outlook.offTarget ? 'bg-caution-soft text-on-caution' : 'bg-sleep-soft text-on-sleep',
-        )}
-      >
-        {view.outlook.text}
-      </p>
-      <DetailSheetLabel>Aim for these times</DetailSheetLabel>
-      <ol aria-label="Steps to bedtime" className="flex flex-col gap-0.5">
-        {view.rows.map((row) => (
-          <PlanRow key={`${row.kind} ${row.time}`} row={row} />
-        ))}
-      </ol>
+      <PlanBody view={view} />
       <p
         className={cn(
           'flex items-start gap-2 rounded-tile px-3 py-2.5 text-meta text-ink-2',

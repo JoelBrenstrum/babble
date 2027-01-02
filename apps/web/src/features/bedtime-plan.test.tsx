@@ -95,6 +95,35 @@ describe('BedtimePlanSummary', () => {
     ]);
   });
 
+  it('lists the naps so far beside their ideal times', async () => {
+    await userEvent.click(await renderSummary('drifted'));
+    const sheet = screen.getByRole('dialog', { name: 'Bedtime plan' });
+    const past = within(sheet).getByRole('list', { name: 'The day so far' });
+    expect(within(past).getAllByRole('listitem')).toHaveLength(4);
+    expect(past).toHaveTextContent('Woke up25m early6:20 amIdeal 6:45 am');
+    expect(past.compareDocumentPosition(within(sheet).getByRole('list', { name: 'Steps to bedtime' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('switches to where the day ends up with no changes', async () => {
+    await userEvent.click(await renderSummary('lateNap'));
+    const sheet = screen.getByRole('dialog', { name: 'Bedtime plan' });
+    expect(within(sheet).getByRole('radio', { name: 'Aim for bedtime', checked: true })).toBeInTheDocument();
+    expect(steps(sheet).at(-1)).toContain('8:30 pm');
+
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'No changes' }));
+    expect(steps(sheet).at(-1)).toContain('8:50 pm');
+    expect(sheet).toHaveTextContent('If nothing changes, bedtime lands around 8:50 pm');
+  });
+
+  it('looks back on the day once she is down for the night', async () => {
+    await userEvent.click(await renderSummary('dayOver'));
+    const past = screen.getByRole('list', { name: 'How today went' });
+    expect(past).toHaveTextContent('Asleep for the night20m late8:20 pmIdeal 8:00 pm');
+    expect(screen.getByText('3 naps in all. The ideal day has 5.')).toBeInTheDocument();
+  });
+
   it('explains when the times are typical for the age', async () => {
     const summary = await renderSummary('typical');
     expect(summary).toHaveTextContent('Typical for this age · bed 8:00 pm');

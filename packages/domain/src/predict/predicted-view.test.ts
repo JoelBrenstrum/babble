@@ -13,8 +13,8 @@ const block = (
 ): PredictedBlock => ({ kind, startedAt, endedAt, continuesRunning, ...windows });
 
 describe('predictionSince', () => {
-  it('looks back seven days from the start of the hour so the query stays cached', () => {
-    expect(predictionSince(new Date('2026-10-13T09:47:12Z'))).toBe('2026-10-06T09:00:00Z');
+  it('looks back far enough for seven full days, from the start of the hour so the query stays cached', () => {
+    expect(predictionSince(new Date('2026-10-13T09:47:12Z'))).toBe('2026-10-04T09:00:00Z');
   });
 });
 
