@@ -3,7 +3,7 @@ import { NotifyProvider } from '@babble/api/react';
 import { sampleBaby, sampleFamily, sampleRunningFeed, sampleRunningSleep } from '@babble/api/fixtures';
 import type { BabyEvent } from '@babble/domain';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider, useToast } from '#/components/ui/toast';
@@ -54,6 +54,7 @@ function renderCard(
   startedSecondsAgo: number,
   sample: (now: Date) => BabyEvent = sampleRunningFeed,
   nappyPrompt: BabySettings['nappy_prompt'] = 'feed_start',
+  props: { compact?: boolean; readOnly?: boolean } = {},
 ) {
   const now = new Date();
   const event = {
@@ -79,6 +80,7 @@ function renderCard(
                 timeZone={sampleBaby.timezone}
                 members={sampleFamily.members}
                 onDiscarded={onDiscarded}
+                {...props}
               />
             </NapPromptProvider>
           </FixtureRouter>
@@ -185,5 +187,66 @@ describe('RunningCard finishing', () => {
     renderCard(10 * 60, sampleRunningSleep);
     await userEvent.click(await screen.findByRole('button', { name: 'End nap' }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith('end_session', expect.anything()));
+  });
+});
+
+describe('RunningCard collapsed', () => {
+  beforeEach(() => {
+    rpc.mockReset().mockResolvedValue({ data: null, error: null });
+  });
+
+  const body = (toggle: HTMLElement) => document.getElementById(toggle.getAttribute('aria-controls')!)!;
+
+  it('starts collapsed and opens and closes when tapped', async () => {
+    renderCard(26 * 60, sampleRunningFeed, 'feed_start', { compact: true });
+    const toggle = await screen.findByRole('button', { name: /^Feeding · Right/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent(/total/);
+    expect(body(toggle)).toHaveAttribute('inert');
+    expect(screen.queryByRole('button', { name: 'Discard feed' })).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(body(toggle)).not.toHaveAttribute('inert');
+    expect(screen.getByRole('button', { name: 'Discard feed' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Finish feed' })).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('pauses and ends a nap without opening', async () => {
+    const { event } = renderCard(10 * 60, sampleRunningSleep, 'feed_start', { compact: true });
+    const toggle = await screen.findByRole('button', { name: /^Napping/ });
+    const bar = within(toggle.parentElement!);
+    await userEvent.click(bar.getByRole('button', { name: 'Pause nap' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('pause_session', { target_event_id: event.id }));
+    await userEvent.click(bar.getByRole('button', { name: 'End nap' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('end_session', expect.anything()));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('asks the follow-up question when a feed is finished from the bar', async () => {
+    renderCard(26 * 60, sampleRunningFeed, 'feed_start', { compact: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Finish feed' }));
+    expect(await screen.findByRole('dialog', { name: 'Is Ada asleep?' })).toBeInTheDocument();
+  });
+
+  it('resumes a paused feed from the bar', async () => {
+    renderCard(26 * 60, pausedFeed, 'feed_start', { compact: true });
+    const toggle = await screen.findByRole('button', { name: /^Feeding · paused/ });
+    await userEvent.click(within(toggle.parentElement!).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('resume_session', expect.anything()));
+  });
+
+  it('lets a viewer open the card but not use its controls', async () => {
+    renderCard(26 * 60, sampleRunningFeed, 'feed_start', { compact: true, readOnly: true });
+    const toggle = await screen.findByRole('button', { name: /^Feeding · Right/ });
+    expect(screen.getByRole('button', { name: 'Finish feed' })).toBeDisabled();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard feed' })).toBeDisabled();
   });
 });

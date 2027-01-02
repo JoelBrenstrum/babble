@@ -15,7 +15,11 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-async function renderCard(startedSecondsAgo: number, sample: (now: Date) => BabyEvent = sampleRunningFeed) {
+async function renderCard(
+  startedSecondsAgo: number,
+  sample: (now: Date) => BabyEvent = sampleRunningFeed,
+  compact = false,
+) {
   const now = new Date();
   const event = {
     ...sample(now),
@@ -33,6 +37,7 @@ async function renderCard(startedSecondsAgo: number, sample: (now: Date) => Baby
           timeZone={sampleBaby.timezone}
           members={sampleFamily.members}
           onDiscarded={onDiscarded}
+          compact={compact}
         />
       </ToastProvider>
     </QueryClientProvider>,
@@ -140,5 +145,39 @@ describe('RunningCard prompts', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Finish' }));
     await waitFor(() => expect(fake.rpc).toHaveBeenCalled());
     expect(mockShowPrompts).not.toHaveBeenCalled();
+  });
+});
+
+describe('RunningCard collapsed', () => {
+  it('starts collapsed and opens and closes when tapped', async () => {
+    await renderCard(10 * 60, sampleRunningFeed, true);
+    expect(screen.queryByText('Ended earlier?')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: /Feeding · Right/, expanded: false }));
+    expect(screen.getByText('Ended earlier?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Discard feed' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Finish feed' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: /Feeding · Right/, expanded: true }));
+    expect(screen.queryByText('Ended earlier?')).toBeNull();
+  });
+
+  it('pauses a nap without opening', async () => {
+    const { event } = await renderCard(30 * 60, sampleRunningSleep, true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Pause nap' }));
+    await waitFor(() => expect(fake.rpc).toHaveBeenCalledWith('pause_session', { target_event_id: event.id }));
+    expect(screen.queryByText('Ended earlier?')).toBeNull();
+  });
+
+  it('ends a nap without opening', async () => {
+    const { event } = await renderCard(30 * 60, sampleRunningSleep, true);
+    await fireEvent.press(screen.getByRole('button', { name: 'End nap' }));
+    await waitFor(() =>
+      expect(fake.rpc).toHaveBeenCalledWith('end_session', expect.objectContaining({ target_event_id: event.id })),
+    );
+  });
+
+  it('offers the follow-up prompts when a feed is finished from the bar', async () => {
+    await renderCard(10 * 60, sampleRunningFeed, true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Finish feed' }));
+    await waitFor(() => expect(mockShowPrompts).toHaveBeenCalledWith([expect.objectContaining({ kind: 'start-nap' })]));
   });
 });

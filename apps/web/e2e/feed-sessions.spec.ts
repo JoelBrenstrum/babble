@@ -207,3 +207,29 @@ test('the nappy question can wait until the feed ends', async ({ page }, testInf
   await nappy.getByRole('button', { name: 'Not now' }).click();
   await expect(nappy).toHaveCount(0);
 });
+
+test('a running feed starts collapsed on Home and opens when tapped', async ({ page }, testInfo) => {
+  await newFamily(page, testInfo.project.name);
+  await startFeed(page);
+  await expect(page.getByText('Feeding · Left')).toBeVisible();
+  await page.goto('/');
+
+  const bar = page.getByRole('button', { name: /^Feeding · / });
+  await expect(bar).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: /^R Right/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(bar).toContainText('Feeding · paused');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(bar).toContainText('Feeding · Left');
+
+  await bar.click();
+  await page.getByRole('button', { name: /^R Right/ }).click();
+  await expect(bar).toContainText('Feeding · Right');
+  await bar.click();
+  await expect(page.getByRole('button', { name: /^R Right/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Finish feed' }).click();
+  await page.getByRole('dialog', { name: 'Is Olivia asleep?' }).getByRole('button', { name: 'Start nap now' }).click();
+  await expect(page.getByRole('button', { name: /^Napping/ })).toHaveAttribute('aria-expanded', 'false');
+});

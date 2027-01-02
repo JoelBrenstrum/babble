@@ -6,9 +6,15 @@ import { RunningCard } from './running-card';
 const now = new Date();
 const feed = sampleRunningFeed(now);
 
-function Card({ event }: { event: BabyEvent }) {
+function Card({ event, compact }: { event: BabyEvent; compact?: boolean }) {
   return (
-    <RunningCard event={event} client={fixtureClient} timeZone={sampleBaby.timezone} members={sampleFamily.members} />
+    <RunningCard
+      event={event}
+      client={fixtureClient}
+      timeZone={sampleBaby.timezone}
+      members={sampleFamily.members}
+      compact={compact}
+    />
   );
 }
 
@@ -16,4 +22,7 @@ export default {
   Feeding: <Card event={feed} />,
   Paused: <Card event={applySessionAction(feed, { kind: 'pause' }, now)} />,
   Napping: <Card event={sampleRunningSleep(now)} />,
+  'Feeding · collapsed': <Card event={feed} compact />,
+  'Paused · collapsed': <Card event={applySessionAction(feed, { kind: 'pause' }, now)} compact />,
+  'Napping · collapsed': <Card event={sampleRunningSleep(now)} compact />,
 };
